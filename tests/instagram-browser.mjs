@@ -56,26 +56,11 @@ export async function testInstagram({
     );
     await delay(1000);
   }
-  await configure({ approvedOnly: true, allowedAccounts: ["@nasa"] });
-  assert.equal(await reason(), "");
-  await configure({ approvedOnly: true, allowedAccounts: ["@other"] });
-  assert.match(await reason(), /allowed accounts/);
-  await configure({ blockedAccounts: ["@nasa"] });
-  assert.match(await reason(), /account is blocked/);
   await settings("mode", { profileId: "personal" });
   await delay(1000);
   assert.equal(await reason(), "");
   await settings("mode", { profileId: "focus" });
   await delay(1000);
-  assert.match(await reason(), /account is blocked/);
-  await configure({ approvedOnly: true });
-  await evaluate(page, "document.querySelector('header').remove()");
-  await delay(300);
-  assert.match(await reason(), /identified/);
-  await evaluate(
-    page,
-    "const h=document.createElement('header');h.innerHTML='<a href=\"/nasa/\">NASA</a>';document.querySelector('article').prepend(h)",
-  );
   await configure({ blockExplore: true });
   await route("/explore/");
   assert.match(await reason(), /Explore/);
@@ -136,12 +121,10 @@ export async function testInstagram({
     reels: "block",
     blockExplore: true,
     hideFeed: true,
-    approvedOnly: true,
-    blockedAccounts: ["@nasa"],
   });
   assert.equal(await reason(), ""); // Messaging stays accessible under all restrictions.
   await route("/nasa/");
-  assert.match(await reason(), /account is blocked/);
+  assert.equal(await reason(), "");
   await route("/direct/inbox/");
   assert.equal(await reason(), "");
   assert.notEqual(
@@ -180,15 +163,6 @@ export async function testInstagram({
   assert.deepEqual((await settings("get")).youtube, before.youtube);
   await evaluate(
     ui,
-    "document.querySelector('[name=allowedAccounts]').value='Invalid Name';document.querySelector('#config').requestSubmit()",
-  );
-  await delay(700);
-  assert.match(
-    await evaluate(ui, "document.querySelector('#status').textContent"),
-    /Display names won't work/,
-  );
-  await evaluate(
-    ui,
     "document.querySelector('[name=blockExplore]').checked=false;document.querySelector('#reload').click()",
   );
   await delay(700);
@@ -217,7 +191,7 @@ export async function testInstagram({
   await configure({});
   setEventHandler(() => {});
   console.log(
-    "PASS: Instagram browser fixtures: Reel limits/all/off, Explore, feed hiding/restoration, messaging routes, account controls, per-mode settings, reload, validation, and whole-domain precedence.",
+    "PASS: Instagram browser fixtures: Reel limits/all/off, Explore, feed hiding/restoration, messaging routes, per-mode settings, reload, validation, and whole-domain precedence.",
   );
   if (live) {
     const { targetId: liveId } = await call("Target.createTarget", {
@@ -228,29 +202,10 @@ export async function testInstagram({
       flatten: true,
     });
     await delay(10000);
-    await configure({ blockedAccounts: ["@nasa"] });
     const report = await evaluate(
       livePage,
       "({url:location.href,title:document.title,main:!!document.querySelector('main'),reason:document.querySelector('#focusup-instagram-reason')?.textContent || ''})",
     );
     console.log("LIVE Instagram:", JSON.stringify(report));
-    if (new URL(report.url).pathname.replace(/\/$/, "") === "/nasa") {
-      assert.match(report.reason, /account is blocked/);
-      await configure({});
-      assert.equal(
-        await evaluate(
-          livePage,
-          "document.querySelector('#focusup-instagram-reason')?.textContent || ''",
-        ),
-        "",
-      );
-      console.log(
-        "PASS: live Instagram profile block and restore. Authenticated feeds, messages and Reels remain unverified on the live site.",
-      );
-    } else {
-      console.log(
-        "LIMITATION: Instagram redirected the public profile; authenticated live controls could not be verified.",
-      );
-    }
   }
 }

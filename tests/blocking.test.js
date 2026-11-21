@@ -18,13 +18,7 @@ test("normalize URLs, case, trailing dots and internationalized domains", () => 
   }
 });
 
-test("whole domain matching includes subdomains without suffix collisions", () => {
-  for (const hostname of ["example.com", "www.example.com", "deep.sub.example.com"]) {
-    assert.equal(globalThis.FocusUpAccess.matchesDomain(hostname, "example.com"), true);
-  }
-  for (const hostname of ["notexample.com", "example.com.evil.org", "other.com"]) {
-    assert.equal(globalThis.FocusUpAccess.matchesDomain(hostname, "example.com"), false);
-  }
+test("domain redirect rules target top-level visits to the selected website", () => {
   const generated = buildDynamicRules(["example.com"], "focus", "chrome-extension://test/");
   assert.deepEqual(generated[0].condition, {
     requestDomains: ["example.com"],
@@ -129,14 +123,14 @@ test("worker migrates settings, isolates profiles, persists, reconciles, and han
     (
       await send("instagram", {
         profileId: "focus",
-        config: { reels: "limit", reelLimit: 2, allowedAccounts: ["@NASA"] },
+        config: { reels: "limit", reelLimit: 2 },
       })
     ).ok,
     true,
   );
   const instagram = (await send("get")).settings.instagram;
   assert.equal(instagram.focus.reelLimit, 2);
-  assert.deepEqual(instagram.focus.allowedAccounts, ["nasa"]);
+  assert.equal(Object.hasOwn(instagram.focus, "allowedAccounts"), false);
   assert.equal(instagram.personal.reels, "allow");
   assert.equal(
     (await send("instagram", { profileId: "focus", config: { reelLimit: 0 } })).ok,
@@ -148,93 +142,48 @@ test("worker migrates settings, isolates profiles, persists, reconciles, and han
   assert.equal((await send("add", { profileId: "focus", domain: "overflow.com" })).ok, false);
 });
 
-test("presets preview/apply/undo, exceptions, custom lifecycle and stale previews", async () => {
-  stored = { activeProfileId: "personal" };
-  dynamicRules = [];
-  let result = await send("get");
-  assert.deepEqual(result.settings.allowedDomains, { focus: [], personal: [] });
-  assert.deepEqual(result.settings.customPresets, []);
-  const reference = { type: "official", category: "school", intensity: "focused" };
-  await send("allowAdd", { profileId: "focus", domain: "https://learn.example.com/lesson" });
-  let preview = (await send("presetPreview", { profileId: "focus", reference })).settings
-    .presetPreview;
-  assert.deepEqual(stored.blockedDomains, { focus: [], personal: [] });
-  assert.equal(
-    (await send("presetApply", { profileId: "focus", reference, previewKey: preview.key })).ok,
-    true,
-  );
-  result = await send("get");
-  assert.equal(result.settings.activeProfileId, "personal");
-  assert.equal(result.settings.youtube.focus.shorts, "block");
-  assert.equal(result.settings.youtube.personal.shorts, "allow");
-  assert.deepEqual(result.settings.allowedDomains.focus, ["learn.example.com"]);
-  assert.deepEqual(dynamicRules, []); // Inactive mode isn't enforced.
-  assert.equal((await send("presetUndo", { profileId: "focus" })).ok, true);
-  assert.equal((await send("get")).settings.youtube.focus.shorts, "allow");
-  preview = (await send("presetPreview", { profileId: "focus", reference })).settings.presetPreview;
-  await send("add", { profileId: "focus", domain: "example.com" });
-  assert.equal(
-    (await send("presetApply", { profileId: "focus", reference, previewKey: preview.key })).ok,
-    false,
-  );
-  await send("mode", { profileId: "focus" });
-  assert.equal(dynamicRules.find((rule) => rule.action.type === "allow").priority, 2);
-  await send("presetSave", { profileId: "focus", name: "My setup" });
-  let saved = (await send("get")).settings.customPresets[0];
-  assert.deepEqual(saved.config.blockedDomains, ["example.com"]);
-  assert.equal((await send("presetSave", { profileId: "focus", name: "my SETUP" })).ok, false);
-  await send("presetDuplicate", { reference: { type: "custom", id: saved.id }, name: "Copy" });
-  assert.equal((await send("get")).settings.customPresets.length, 2);
-  await send("presetRename", { presetId: saved.id, name: "Renamed" });
-  await send("youtube", { profileId: "focus", config: { shorts: "block" } });
-  await send("presetUpdate", { profileId: "focus", presetId: saved.id, name: "Updated" });
-  saved = (await send("get")).settings.customPresets[0];
-  assert.equal(saved.name, "Updated");
-  assert.equal(saved.config.youtube.shorts, "block");
-  assert.equal(
-    (await send("presetRename", { presetId: "official:school:focused", name: "No" })).ok,
-    false,
-  );
-  await send("presetDelete", { presetId: saved.id });
-  assert.equal((await send("get")).settings.customPresets.length, 1);
-  preview = (await send("presetPreview", { profileId: "focus", reference })).settings.presetPreview;
-  failStorage = true;
-  assert.equal(
-    (await send("presetApply", { profileId: "focus", reference, previewKey: preview.key })).ok,
-    false,
-  );
-  failStorage = false;
-  assert.ok(
-    dynamicRules.some(
-      (rule) =>
-        rule.action.type === "redirect" && rule.condition.requestDomains.includes("example.com"),
-    ),
-  );
-  assert.equal(
-    dynamicRules.some((rule) => rule.condition.requestDomains.includes("tiktok.com")),
-    false,
-  );
-  assert.deepEqual((await send("get")).settings.blockedDomains.focus, ["example.com"]);
-  assert.equal(
-    (await send("presetApply", { profileId: "focus", reference, previewKey: preview.key })).ok,
-    true,
-  );
-  await send("allowAdd", { profileId: "focus", domain: "other.com" });
-  assert.equal((await send("presetUndo", { profileId: "focus" })).ok, false);
-  await send("allowRemove", { profileId: "focus", domain: "other.com" });
-  assert.equal((await send("presetUndo", { profileId: "focus" })).ok, true);
-  const oldLength = (await send("get")).settings.customPresets.length;
-  for (let index = oldLength; index < 20; index++) {
-    assert.equal(
-      (await send("presetSave", { profileId: "focus", name: `Saved ${index}` })).ok,
-      true,
-    );
+test("old website exceptions no longer bypass blocked domains", async () => {
+  stored = {
+    activeProfileId: "focus",
+    blockedDomains: { focus: ["example.com"] },
+    allowedDomains: { focus: ["example.com", "youtube.com", "instagram.com"] },
+  };
+  dynamicRules = [{ id: 501, priority: 2, action: { type: "allow" } }];
+  const result = await send("get");
+  assert.equal(Object.hasOwn(result.settings, "allowedDomains"), false);
+  assert.equal(dynamicRules.length, 1);
+  assert.equal(dynamicRules[0].action.type, "redirect");
+  assert.deepEqual(dynamicRules[0].condition.requestDomains, ["example.com"]);
+  for (const action of ["allowAdd", "allowRemove"]) {
+    assert.equal((await send(action, { profileId: "focus", domain: "example.com" })).ok, false);
   }
-  assert.equal((await send("presetSave", { profileId: "focus", name: "Overflow" })).ok, false);
-  assert.equal((await send("get")).settings.customPresets.length, 20);
+  assert.deepEqual((await send("get")).settings.blockedDomains.focus, ["example.com"]);
 });
 
-test("stored website lists keep valid entries, order and exceptions during cleanup", async () => {
+test("retired presets cannot change existing mode settings", async () => {
+  stored = {
+    activeProfileId: "focus",
+    blockedDomains: { focus: ["example.com"], personal: ["other.com"] },
+    allowedDomains: { focus: ["learn.example.com"] },
+    youtube: { focus: { shorts: "block" } },
+    instagram: { focus: { hideFeed: true } },
+    customPresets: [{ id: "custom-old", config: { blockedDomains: ["replacement.com"] } }],
+    presetUndo: { focus: { before: {}, after: {} } },
+  };
+  const before = (await send("get")).settings;
+  assert.equal(Object.hasOwn(before, "customPresets"), false);
+  assert.equal(Object.hasOwn(before, "presetUndo"), false);
+  assert.deepEqual(before.blockedDomains.focus, ["example.com"]);
+  assert.equal(Object.hasOwn(before, "allowedDomains"), false);
+  assert.equal(before.youtube.focus.shorts, "block");
+  assert.equal(before.instagram.focus.hideFeed, true);
+  for (const action of ["presetPreview", "presetApply", "presetUndo", "presetSave", "presetDuplicate", "presetUpdate", "presetRename", "presetDelete"]) {
+    assert.equal((await send(action, { profileId: "focus", presetId: "custom-old" })).ok, false);
+  }
+  assert.deepEqual((await send("get")).settings, before);
+});
+
+test("stored website lists keep valid entries and their order during cleanup", async () => {
   stored = {
     activeProfileId: "focus",
     blockedDomains: {
@@ -246,7 +195,6 @@ test("stored website lists keep valid entries, order and exceptions during clean
   const settings = (await send("get")).settings;
   assert.deepEqual(settings.blockedDomains.focus, ["example.com", "other.com"]);
   assert.deepEqual(settings.blockedDomains.personal, []);
-  assert.deepEqual(settings.allowedDomains.focus, ["learn.example.com"]);
-  assert.deepEqual(settings.allowedDomains.personal, []);
+  assert.equal(Object.hasOwn(settings, "allowedDomains"), false);
   assert.equal(settings.activeProfileId, "focus");
 });

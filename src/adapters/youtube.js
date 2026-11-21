@@ -3,8 +3,7 @@
   let config = api.defaults(),
     mode = "personal",
     loaded = false,
-    queued = false,
-    siteAllowed = false;
+    queued = false;
   let route = "",
     firstShort = "",
     ready = false,
@@ -89,17 +88,6 @@
     if (!loaded || !document.documentElement) {
       return;
     }
-    if (siteAllowed) {
-      for (const cls of [...Object.values(classes), "focusup-shorts"]) {
-        document.documentElement.classList.remove(cls);
-      }
-      document
-        .querySelectorAll(".focusup-channel-hidden")
-        .forEach((item) => item.classList.remove("focusup-channel-hidden"));
-      firstShort = "";
-      gate("");
-      return;
-    }
     const key = location.pathname + location.search;
     if (key !== route) {
       route = key;
@@ -157,7 +145,6 @@
       const stored = await chrome.storage.local.get([
         "activeProfileId",
         "youtube",
-        "allowedDomains",
       ]);
       if (sequence !== loadSequence) {
         return;
@@ -168,10 +155,6 @@
       }
       mode = nextMode;
       config = api.normalize(stored.youtube?.[mode]);
-      siteAllowed = globalThis.FocusUpAccess.isAllowedSite(
-        location.hostname,
-        stored.allowedDomains?.[mode],
-      );
       loaded = true;
       schedule();
     } catch {
@@ -199,7 +182,7 @@
   chrome.storage.onChanged.addListener((changes, area) => {
     if (
       area === "local" &&
-      (changes.activeProfileId || changes.youtube || changes.allowedDomains)
+      (changes.activeProfileId || changes.youtube)
     ) {
       load();
     }

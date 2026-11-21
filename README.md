@@ -32,7 +32,7 @@ Manual browser checks:
 
 Rules affect subsequent top-level navigations, including reloads. Already loaded pages are not forcibly closed. Embedded resources are not filtered. A blocked page records the mode/domain responsible at navigation time; after changing settings, visit the website again. Each mode supports up to 500 domains.
 
-Next milestones: focus sessions (v0.6), commitments (v0.7), and private analytics (v0.8).
+Future work: rebuild presets, then consider focus sessions, commitments, and private analytics.
 
 ## YouTube controls (v0.3)
 Open **Manage YouTube** from the popup. Select which mode to edit, configure it, and save. Editing does not activate a mode; switching modes in the popup applies its saved controls to open YouTube tabs.
@@ -55,36 +55,22 @@ Open **Manage Instagram** from the popup, choose Focus Mode or Personal Mode, an
 - Allow all Reels, block all Reels, or allow 1–20 distinct Reels during a visit. Choose 1 to stop after the first Reel. Returning to a previously allowed Reel doesn't use another allowance.
 - Leaving Reels, switching modes, changing the Reel allowance, or reloading the tab starts a new visit. This is a browsing aid, not a commitment lock. Unidentified Reels remain blocked while a limit is active.
 - Block Explore independently. Hide the homepage's main feed, including posts and stories, while leaving navigation outside the main feed available.
-- Allow or block selected accounts using @usernames or profile links. Blocked accounts take priority; approved-accounts-only mode blocks unidentified accounts until an approved creator is recognized. Supported feed posts are hidden, and direct post/profile pages show an explanation.
-- Messaging routes are kept accessible regardless of account, feed, Explore, or Reel settings. A Reel opened on a separate Reel page follows Reel restrictions. Media played inside a message may remain accessible. Whole-website blocking still blocks Instagram, including messages.
+- Messaging routes remain accessible when feed, Explore, or Reel settings are active. A Reel opened on a separate Reel page follows Reel restrictions. Media played inside a message may remain accessible. Whole-website blocking still blocks Instagram, including messages.
 
-The desktop Instagram adapter uses profile URLs and article creator headers with matching post links. It doesn't guess ownership from comments or recommendations. Account restrictions depend on these elements being available; unfamiliar layouts can leave unknown accounts accessible when approved-accounts-only is off, or block unidentified posts when it is on. Stories outside the homepage and account grids without recognizable article headers aren't individually filtered. A generic Reels page without an identifiable Reel URL is blocked when a limit is active. Instagram layout changes may require adapter updates.
+The desktop Instagram adapter supports Reels, Explore, and homepage feed controls. A generic Reels page without an identifiable Reel URL is blocked when a limit is active. Instagram layout changes may require adapter updates.
 
 No additional permissions, backend, accounts, or dependencies are added. The adapter batches DOM changes and disconnects its observer when all controls are off. Content restrictions apply after document loading starts and pause blocked playback; they do not prevent all media data from downloading.
 
-Verification: `npm test` includes Instagram policy, input, Reel allowance, migration and mode-isolation checks. `node tests/browser-smoke.mjs` also tests the actual Instagram adapter against controlled document responses: Reels, Explore, feed restoration, messaging routes, accounts, settings form validation, reload persistence, and DNR precedence. `--live` additionally attempts a public Instagram profile block/restore check. Live feeds, Reel scrolling, and DMs require a signed-in account and need a separate manual check; fixture tests don't prove support for every current Instagram layout.
+Verification: `npm test` includes Instagram policy, Reel allowance, migration and mode-isolation checks. `node tests/browser-smoke.mjs` also tests the actual Instagram adapter against controlled document responses: Reels, Explore, feed restoration, messaging routes, settings form validation, reload persistence, and DNR precedence. Live feeds, Reel scrolling, and DMs need a separate manual check; fixture tests don't prove support for every current Instagram layout.
 
-To try it, reload FocusUp in chrome://extensions and refresh open Instagram tabs. In Focus Mode, save a Reel limit of 1, enable Explore blocking and feed hiding, then check those pages and messaging. Switch to Personal Mode with default settings and confirm access returns. Test your chosen account links, then close/reopen settings and restart Chrome to confirm persistence.
+To try it, reload FocusUp in chrome://extensions and refresh open Instagram tabs. In Focus Mode, save a Reel limit of 1, enable Explore blocking and feed hiding, then check those pages and messaging. Switch to Personal Mode with default settings and confirm access returns. Close/reopen settings and restart Chrome to confirm persistence.
 
-## Presets and exceptions (v0.5)
-Open **Presets & exceptions** from the popup. Choose the mode to edit, a preset and a level, then select **Preview changes**. The comparison lists every supported setting before and after applying. Nothing changes until you select **Apply to Focus Mode** or **Apply to Personal Mode**. The other mode and its active/inactive state stay unchanged.
+## Settings navigation
+Manage YouTube and Manage Instagram link to each other in the same tab. Both are also accessible from the popup.
 
-Built-in starting setups include School, College, Entrance Exams, Competitive Exams, Professional Work, Reading & Learning, and Habit Reset, each with Relaxed, Focused and Strict levels. They share a base of short-video controls, with suggestions tailored to the category (for example, game websites for School, subscriptions during exam preparation, or video access for Reading). These are editable suggestions, not automatic content classification or endorsements of particular learning channels.
+Presets and website exceptions have been removed. Old saved website exceptions are ignored, so they no longer bypass website blocks or YouTube and Instagram controls.
 
-Relaxed removes Shorts/Reels and suggests blocking TikTok. Focused hides additional feeds and recommendations and suggests more website blocks. Strict adds website blocks and approved-channel/account-only access. Strict initially has no approved channels or accounts: add them in Manage YouTube/Instagram before viewing their content, or explicitly allow the website. The preview warns about empty approved lists.
-
-Applying a preset replaces the selected mode's blocked websites, content controls and channel/account lists with the previewed configuration. Existing allowed websites are preserved and combined with any allowed websites saved in the preset. Save your current mode as a custom preset first to keep a reusable copy. A one-step **Undo last preset** restores the prior configuration while it remains unchanged; later mode edits disable undo to protect newer changes. A changed preview or preset must be reviewed again before applying.
-
-### Custom presets
-Save any mode as a named preset, save a copy of a built-in or custom preset, rename a saved preset, or update it from the mode's current settings. Edit individual restrictions in the popup and Manage YouTube/Instagram, then update the saved preset from that mode. You can keep 20 saved presets with unique names of up to 60 characters. Applying, renaming or deleting a custom preset never edits a built-in template. Deleting a preset requires confirmation and doesn't change either mode's active settings.
-
-### Website exceptions and priority
-Allowed websites are explicit exceptions for one mode. They include subdomains, follow domain boundaries, and take priority over FocusUp's blocked websites **and content controls**. For example, `learn.example.com` remains accessible when `example.com` is blocked, while `other.example.com` stays blocked. Allowing `youtube.com` bypasses its Shorts, channel and recommendation controls on YouTube addresses; removing the exception restores those controls. The settings pages show when an exception bypasses their controls. An exception for a parent website doesn't allow embedded content served from a different domain.
-
-Current priority is explicit website exceptions → mode restrictions → preset starting values → default access. Preset values become editable mode settings when applied; templates don't keep reapplying in the background. Protected access and commitments from the broader roadmap aren't implemented yet. Chrome DNR uses higher-priority allow rules for domain exceptions; content adapters use the same domain-boundary policy. Already-open website-blocked pages may need to be visited again after adding an exception. No accounts, external services, tracking or extra permissions are introduced.
-
-### Preset verification
-`npm test` covers all built-in levels, normalization, mode isolation, custom preset lifecycle, stale previews, preservation of exceptions, undo conflicts and storage-failure rollback. `node tests/browser-smoke.mjs` covers the actual settings UI, preview/cancel/apply/undo, custom operations and reload, real DNR parent-domain exceptions, and live updates to YouTube/Instagram exception handling on controlled pages. Use `--presets-only` to run just that browser flow. Set `FOCUSUP_BROWSER` to your Chromium executable; on this system Brave is installed. Existing YouTube and Instagram fixture/live tests remain available with `--live`.
+`npm test` covers policy rules, separate modes, older saved data, and failure recovery. `node tests/browser-smoke.mjs --settings-only` checks settings navigation and the removal of old website bypasses using an isolated browser profile and controlled page responses.
 
 ## Code formatting
 The project uses two-space indentation, consistent block braces and the settings in `.prettierrc.json`. To format source files without adding a project dependency, run:

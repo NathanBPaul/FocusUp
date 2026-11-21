@@ -1,9 +1,6 @@
 html.focusup-instagram-feed main {
   display: none !important;
 }
-.focusup-instagram-account-hidden {
-  display: none !important;
-}
 html.focusup-instagram-reels a[href^="/reel/"],
 html.focusup-instagram-reels a[href^="/reels/"],
 html.focusup-instagram-reels a[href$="/reels/"] {

@@ -2,7 +2,7 @@ import { spawn } from "node:child_process";
 import { mkdtemp, readFile } from "node:fs/promises";
 import assert from "node:assert/strict";
 import { testInstagram } from "./instagram-browser.mjs";
-import { testPresets } from "./presets-browser.mjs";
+import { testSettings } from "./settings-browser.mjs";
 const root = process.cwd();
 const delay = (ms) => new Promise((r) => setTimeout(r, ms));
 let eventHandler = () => {};
@@ -122,7 +122,7 @@ try {
     assert.equal(result.ok, true, JSON.stringify(result));
     return result.settings;
   }
-  if (!process.argv.includes("--presets-only")) {
+  if (!process.argv.includes("--settings-only")) {
     await settings("mode", { profileId: "focus" });
     await settings("add", { profileId: "focus", domain: "example.com" });
     const rules = await evaluate(workerSession, "chrome.declarativeNetRequest.getDynamicRules()");
@@ -352,7 +352,7 @@ try {
       },
     });
   }
-  await testPresets({
+  await testSettings({
     call,
     evaluate,
     settings,

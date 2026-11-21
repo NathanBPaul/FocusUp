@@ -26,8 +26,7 @@ function show() {
     list.append(item);
   }
   document.querySelector("#empty").hidden = settings.blockedDomains[id].length > 0;
-  const allowed = settings.allowedDomains[id].length;
-  status.textContent = `You're using ${PROFILES[id].name} Mode. Your settings are applied.${allowed ? ` ${allowed} website ${allowed === 1 ? "exception is" : "exceptions are"} allowed.` : ""}`;
+  status.textContent = `You're using ${PROFILES[id].name} Mode. Your settings are applied.`;
 }
 async function run(action, values = {}) {
   document.querySelectorAll("input, button").forEach((item) => (item.disabled = true));

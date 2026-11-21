@@ -1,4 +1,3 @@
-import "./access.js";
 export const MAX_DOMAINS = 500;
 export function normalizeDomain(value) {
   if (typeof value !== "string" || !value.trim()) {
@@ -24,8 +23,8 @@ export function normalizeDomain(value) {
   }
   return domain;
 }
-export function buildDynamicRules(domains, profileId, extensionUrl, allowedDomains = []) {
-  const blocks = domains.map((domain, index) => ({
+export function buildDynamicRules(domains, profileId, extensionUrl) {
+  return domains.map((domain, index) => ({
     id: index + 1,
     priority: 1,
     action: {
@@ -36,12 +35,4 @@ export function buildDynamicRules(domains, profileId, extensionUrl, allowedDomai
     },
     condition: { requestDomains: [domain], resourceTypes: ["main_frame"] },
   }));
-  return blocks.concat(
-    allowedDomains.map((domain, index) => ({
-      id: MAX_DOMAINS + index + 1,
-      priority: 2,
-      action: { type: "allow" },
-      condition: { requestDomains: [domain], resourceTypes: ["main_frame"] },
-    })),
-  );
 }

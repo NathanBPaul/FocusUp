@@ -9,6 +9,10 @@
   <body>
     <main>
       <h1>Manage Instagram</h1>
+      <nav class="page-nav" aria-label="Manage settings">
+        <a href="youtube.html">Manage YouTube</a>
+        <a href="instagram.html" aria-current="page">Manage Instagram</a>
+      </nav>
       <p>Keep the parts of Instagram you need. Choose what you'd rather avoid.</p>
       <p>
         <small>
@@ -27,7 +31,6 @@
       <form id="config">
         <fieldset disabled>
           <legend>What can you access?</legend>
-          <p id="exception-note" hidden></p>
           <label>
             Instagram Reels
             <select name="reels">
@@ -57,29 +60,6 @@
           <p>
             Messaging stays accessible. Reels opened on a separate Reel page follow your Reel
             settings. Videos played inside a message may still be available.
-          </p>
-          <h2>Choose which accounts you can view</h2>
-          <label>
-            <input type="checkbox" name="approvedOnly" />
-            Only allow posts and profiles from accounts I've approved
-          </label>
-          <p>
-            Posts from other accounts will be hidden or blocked. If an account can't be identified,
-            its posts stay blocked until an approved account is recognized. Messaging isn't
-            restricted by these account lists.
-          </p>
-          <label>
-            Accounts I want to allow
-            <textarea name="allowedAccounts" rows="5" placeholder="@nasa"></textarea>
-          </label>
-          <label>
-            Accounts I want to block
-            <textarea name="blockedAccounts" rows="5" placeholder="@example"></textarea>
-          </label>
-          <p>
-            Enter one @username or Instagram profile link per line, up to 200 accounts in each list.
-            Account names alone won't work. Blocked accounts take priority over allowed accounts.
-            These controls depend on Instagram identifying the account on the page.
           </p>
           <button type="submit">Save Instagram settings</button>
         </fieldset>

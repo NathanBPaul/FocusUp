@@ -5,36 +5,10 @@
     mode = "personal",
     loaded = false,
     queued = false,
-    observing = false,
-    siteAllowed = false;
+    observing = false;
   let loadSequence = 0;
   const observer = new MutationObserver(schedule);
 
-  function accountLinks(container) {
-    // Only trust an article's creator header, never comments or suggested accounts.
-    return [
-      ...new Set(
-        [...container.querySelectorAll("header a[href]")].flatMap((link) => {
-          try {
-            return [api.account(link.href)];
-          } catch {
-            return [];
-          }
-        }),
-      ),
-    ];
-  }
-  function visibleArticle() {
-    const articles = [...document.querySelectorAll('[role="dialog"] article, main article')];
-    return articles
-      .map((article) => {
-        const rect = article.getBoundingClientRect();
-        const height = Math.max(0, Math.min(rect.bottom, innerHeight) - Math.max(rect.top, 0));
-        return { article, height };
-      })
-      .filter((item) => item.height > 0)
-      .sort((a, b) => b.height - a.height)[0]?.article;
-  }
   function gate(reason) {
     if (!document.documentElement) {
       return;
@@ -78,20 +52,6 @@
     if (!loaded || !document.documentElement) {
       return;
     }
-    if (siteAllowed) {
-      visit.reset();
-      observer.disconnect();
-      observing = false;
-      document.documentElement.classList.remove(
-        "focusup-instagram-feed",
-        "focusup-instagram-reels",
-      );
-      document
-        .querySelectorAll(".focusup-instagram-account-hidden")
-        .forEach((item) => item.classList.remove("focusup-instagram-account-hidden"));
-      gate("");
-      return;
-    }
     const path = location.pathname,
       type = api.route(path);
     if (type !== "reels") {
@@ -102,9 +62,7 @@
       config.hideFeed && type === "home",
     );
     document.documentElement.classList.toggle("focusup-instagram-reels", config.reels === "block");
-    const accountControls = config.approvedOnly || config.blockedAccounts.length > 0;
-    const active =
-      config.reels !== "allow" || config.blockExplore || config.hideFeed || accountControls;
+    const active = config.reels !== "allow" || config.blockExplore || config.hideFeed;
     if (active && !observing) {
       observer.observe(document, { childList: true, subtree: true });
       observing = true;
@@ -114,47 +72,10 @@
     }
     // Never scan or hide messaging content, even when other restrictions are enabled.
     if (type === "messages") {
-      document
-        .querySelectorAll(".focusup-instagram-account-hidden")
-        .forEach((item) => item.classList.remove("focusup-instagram-account-hidden"));
       gate("");
       return;
     }
-    let identities = [];
-    if (type === "profile" || (type === "reels" && path.split("/")[2] === "reels")) {
-      try {
-        identities = [api.account(path.split("/")[1])];
-      } catch {
-        /* Unknown profile. */
-      }
-    }
-    const article = accountControls ? visibleArticle() : null;
-    if (article && type !== "profile") {
-      // A permalink must agree with the current route to avoid trusting a previous SPA page's creator.
-      const link = [...article.querySelectorAll("a[href]")].find((link) => {
-        try {
-          return new URL(link.href).pathname.replace(/\/$/, "") === path.replace(/\/$/, "");
-        } catch {
-          return false;
-        }
-      });
-      if (link) {
-        identities = accountLinks(article);
-      }
-    }
-    if (accountControls && ["home", "explore", "profile"].includes(type)) {
-      document.querySelectorAll("main article").forEach((item) => {
-        item.classList.toggle(
-          "focusup-instagram-account-hidden",
-          !!api.accountReason(config, accountLinks(item)),
-        );
-      });
-    } else {
-      document
-        .querySelectorAll(".focusup-instagram-account-hidden")
-        .forEach((item) => item.classList.remove("focusup-instagram-account-hidden"));
-    }
-    let reason = api.reason(path, config, identities);
+    let reason = api.reason(path, config);
     if (!reason && type === "reels" && config.reels === "limit") {
       const candidate = path.match(/^\/reels?\/([\w-]+)\/?$/)?.[1];
       const key = candidate && !["audio", "create"].includes(candidate) ? candidate : null;
@@ -179,7 +100,6 @@
       const stored = await chrome.storage.local.get([
         "activeProfileId",
         "instagram",
-        "allowedDomains",
       ]);
       if (sequence !== loadSequence) {
         return;
@@ -191,10 +111,6 @@
       }
       mode = nextMode;
       config = next;
-      siteAllowed = globalThis.FocusUpAccess.isAllowedSite(
-        location.hostname,
-        stored.allowedDomains?.[mode],
-      );
       loaded = true;
       schedule();
     } catch {
@@ -204,7 +120,7 @@
   chrome.storage.onChanged.addListener((changes, area) => {
     if (
       area === "local" &&
-      (changes.activeProfileId || changes.instagram || changes.allowedDomains)
+      (changes.activeProfileId || changes.instagram)
     ) {
       load();
     }

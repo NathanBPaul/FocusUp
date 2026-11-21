@@ -45,14 +45,6 @@ for (const [key, text] of Object.entries(labels)) {
   }
 }
 const modeName = (id) => (id === "focus" ? "Focus Mode" : "Personal Mode");
-function explainExceptions() {
-  const domains = settings.allowedDomains[profile.value].filter(
-    (domain) => domain === "youtube.com" || domain.endsWith(".youtube.com"),
-  );
-  document.querySelector("#exception-note").hidden = domains.length === 0;
-  document.querySelector("#exception-note").textContent =
-    `Allowed website exceptions (${domains.join(", ")}) bypass YouTube controls on those addresses. Remove them in Presets & exceptions to apply these controls there.`;
-}
 function showModeExplanation() {
   const active = modeName(settings.activeProfileId),
     edited = modeName(profile.value);
@@ -82,7 +74,6 @@ function show() {
     }
   }
   showModeExplanation();
-  explainExceptions();
 }
 async function load() {
   try {
@@ -130,10 +121,6 @@ form.addEventListener("submit", async (event) => {
 });
 document.querySelector("#reload").addEventListener("click", load);
 chrome.storage.onChanged.addListener((changes, area) => {
-  if (area === "local" && changes.allowedDomains && settings) {
-    settings.allowedDomains = changes.allowedDomains.newValue || { focus: [], personal: [] };
-    explainExceptions();
-  }
   if (area === "local" && changes.activeProfileId && settings) {
     settings.activeProfileId = changes.activeProfileId.newValue === "focus" ? "focus" : "personal";
     showModeExplanation();

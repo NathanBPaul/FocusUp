@@ -16,16 +16,11 @@ function explainMode() {
       ? `You're currently using ${active}. Save your changes to apply them to this mode.`
       : `You're currently using ${active}. Once saved, these settings will apply when you switch to ${modeName(profile.value)}.`;
 }
-function explainExceptions() {
-  const domains = settings.allowedDomains[profile.value].filter(
-    (domain) => domain === "instagram.com" || domain.endsWith(".instagram.com"),
-  );
-  document.querySelector("#exception-note").hidden = domains.length === 0;
-  document.querySelector("#exception-note").textContent =
-    `Allowed website exceptions (${domains.join(", ")}) bypass Instagram controls on those addresses. Remove them in Presets & exceptions to apply these controls there.`;
-}
 function show() {
   for (const [key, value] of Object.entries(settings.instagram[profile.value])) {
+    if (!form.elements[key]) {
+      continue;
+    }
     if (Array.isArray(value)) {
       form.elements[key].value = value.map((name) => `@${name}`).join("\n");
     } else if (typeof value === "boolean") {
@@ -35,7 +30,6 @@ function show() {
     }
   }
   explainMode();
-  explainExceptions();
 }
 function setBusy(value) {
   busy = value;
@@ -76,14 +70,8 @@ form.addEventListener("submit", async (event) => {
     reels: form.elements.reels.value,
     reelLimit: Number(form.elements.reelLimit.value),
   };
-  for (const key of ["blockExplore", "hideFeed", "approvedOnly"]) {
+  for (const key of ["blockExplore", "hideFeed"]) {
     config[key] = form.elements[key].checked;
-  }
-  for (const key of ["allowedAccounts", "blockedAccounts"]) {
-    config[key] = form.elements[key].value
-      .split(/\r?\n/)
-      .map((name) => name.trim())
-      .filter(Boolean);
   }
   setBusy(true);
   try {
@@ -103,10 +91,6 @@ form.addEventListener("submit", async (event) => {
 });
 reload.addEventListener("click", load);
 chrome.storage.onChanged.addListener((changes, area) => {
-  if (area === "local" && changes.allowedDomains && settings) {
-    settings.allowedDomains = changes.allowedDomains.newValue || { focus: [], personal: [] };
-    explainExceptions();
-  }
   if (area === "local" && changes.activeProfileId && settings) {
     settings.activeProfileId = changes.activeProfileId.newValue === "focus" ? "focus" : "personal";
     explainMode();

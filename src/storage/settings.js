@@ -1,6 +1,7 @@
 import { DEFAULT_PROFILE_ID, isProfileId } from "../core/profiles.js";
 import { normalizeDomain, MAX_DOMAINS } from "../core/rules.js";
-import { normalizeConfig, presetName, MAX_CUSTOM_PRESETS } from "../core/presets.js";
+import "../core/youtube.js";
+import "../core/instagram.js";
 function readDomainList(values) {
   const domains = new Set();
   for (const value of Array.isArray(values) ? values : []) {
@@ -16,11 +17,8 @@ export async function getSettings() {
   const stored = await chrome.storage.local.get([
     "activeProfileId",
     "blockedDomains",
-    "allowedDomains",
     "youtube",
     "instagram",
-    "customPresets",
-    "presetUndo",
   ]);
   const blockedDomains = {};
   for (const id of ["focus", "personal"]) {
@@ -42,56 +40,15 @@ export async function getSettings() {
       instagram[id] = globalThis.FocusUpInstagram.defaults();
     }
   }
-  const allowedDomains = {};
-  for (const id of ["focus", "personal"]) {
-    allowedDomains[id] = readDomainList(stored.allowedDomains?.[id]);
-  }
-  const customPresets = [];
-  for (const item of Array.isArray(stored.customPresets) ? stored.customPresets : []) {
-    try {
-      if (
-        typeof item.id !== "string" ||
-        !/^custom-[\w-]{1,80}$/.test(item.id) ||
-        customPresets.some((saved) => saved.id === item.id)
-      ) {
-        continue;
-      }
-      customPresets.push({
-        id: item.id,
-        name: presetName(item.name),
-        config: normalizeConfig(item.config),
-      });
-    } catch {
-      /* Ignore malformed saved presets. */
-    }
-    if (customPresets.length >= MAX_CUSTOM_PRESETS) {
-      break;
-    }
-  }
-  const presetUndo = {};
-  for (const id of ["focus", "personal"]) {
-    const entry = stored.presetUndo?.[id];
-    if (entry) {
-      try {
-        presetUndo[id] = {
-          before: normalizeConfig(entry.before),
-          after: normalizeConfig(entry.after),
-        };
-      } catch {
-        /* Ignore malformed undo records. */
-      }
-    }
-  }
+  // Rebuild every supported setting group so older/simplified installs and partial
+  // storage writes always give the popup and settings pages the shape they expect.
   return {
     activeProfileId: isProfileId(stored.activeProfileId)
       ? stored.activeProfileId
       : DEFAULT_PROFILE_ID,
     blockedDomains,
-    allowedDomains,
     youtube,
     instagram,
-    customPresets,
-    presetUndo,
   };
 }
 export async function getActiveProfileId() {

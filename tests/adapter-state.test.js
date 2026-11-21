@@ -42,7 +42,7 @@ test("YouTube ignores stale settings reads after rapid mode changes", async () =
       },
     },
   });
-  for (const name of ["access", "youtube"]) {
+  for (const name of ["youtube"]) {
     vm.runInContext(
       await readFile(new URL(`../src/core/${name}.js`, import.meta.url), "utf8"),
       context,
@@ -57,7 +57,7 @@ test("YouTube ignores stale settings reads after rapid mode changes", async () =
   const latest = {
     activeProfileId: "focus",
     youtube: { focus: { hideRelated: true } },
-    allowedDomains: { focus: [] },
+    allowedDomains: { focus: ["youtube.com"] },
   };
   requests[2](latest);
   await new Promise((resolve) => setImmediate(resolve));
