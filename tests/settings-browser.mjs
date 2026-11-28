@@ -1,4 +1,6 @@
 import assert from "node:assert/strict";
+import { mkdir, writeFile } from "node:fs/promises";
+import { join } from "node:path";
 
 export async function testSettings({ call, evaluate, settings, delay, extension, setEventHandler }) {
   async function waitFor(session, expression, expected) {
@@ -9,15 +11,73 @@ export async function testSettings({ call, evaluate, settings, delay, extension,
     assert.equal(await evaluate(session, expression), expected, `Timed out waiting for: ${expression}`);
   }
   const baseline = await settings("get");
+  await settings("mode", { profileId: "focus" });
+  await settings("youtube", { profileId: "focus", config: { shorts: "first", hideHome: true, hideRelated: true, hideSidebar: true } });
   const { targetId } = await call("Target.createTarget", { url: extension + "/settings/youtube.html" });
   const { sessionId: ui } = await call("Target.attachToTarget", { targetId, flatten: true });
   await waitFor(ui, "document.querySelector('fieldset')?.disabled", false);
+  assert.equal(await evaluate(ui, "!!document.querySelector('[name=allowSearch]')"), false);
+  assert.equal(await evaluate(ui, "!!document.querySelector('[name=hideComments]')"), true);
+  assert.equal(await evaluate(ui, "document.querySelector('[name=hideRelated]').parentElement.textContent.includes('automatically')"), true);
+  assert.equal(await evaluate(ui, "document.querySelector('[name=hideHome]').parentElement.textContent.includes('topic suggestions')"), true);
+  assert.equal(await evaluate(ui, "document.querySelector('[name=hideSidebar]').parentElement.textContent.includes('entire sidebar')"), true);
+  await call("Emulation.setDeviceMetricsOverride", { width: 1360, height: 1100, deviceScaleFactor: 1, mobile: false }, ui);
+  async function capture(name) {
+    if (!process.env.FOCUSUP_CAPTURE_DIR) return;
+    await mkdir(process.env.FOCUSUP_CAPTURE_DIR, { recursive: true });
+    const shot = await call("Page.captureScreenshot", { format: "png", captureBeyondViewport: true }, ui);
+    await writeFile(join(process.env.FOCUSUP_CAPTURE_DIR, name + ".png"), Buffer.from(shot.data, "base64"));
+  }
+  await capture("youtube-sage-paper");
+  assert.equal(await evaluate(ui, "document.querySelector('#channel-rules').open"), false);
+  await evaluate(ui, "document.querySelector('[name=shorts][value=block]').click();document.querySelector('[name=hideHome]').click()");
+  assert.equal(await evaluate(ui, "document.querySelector('#status').dataset.state"), "dirty");
+  await evaluate(ui, "document.querySelector('#save').click()");
+  await waitFor(ui, "document.querySelector('#status').textContent", "Your YouTube settings have been saved.");
+  assert.equal((await settings("get")).youtube.focus.shorts, "block");
+  assert.equal((await settings("get")).youtube.focus.hideHome, false);
+  assert.deepEqual((await settings("get")).youtube.personal, baseline.youtube.personal);
+  await evaluate(ui, "document.querySelector('[name=edit-mode][value=personal]').click()");
+  assert.equal(await evaluate(ui, "document.querySelector('#profile').value"), "personal");
+  assert.equal((await settings("get")).activeProfileId, "focus");
+  await evaluate(ui, "document.querySelector('[name=hideHome]').click();document.querySelector('#reload').click()");
+  await waitFor(ui, "document.querySelector('#status').textContent", "Personal Mode settings loaded.");
+  assert.equal(await evaluate(ui, "document.querySelector('#profile').value"), "personal");
+  assert.equal(await evaluate(ui, "document.querySelector('[name=hideHome]').checked"), baseline.youtube.personal.hideHome);
+  await evaluate(ui, "document.querySelector('[name=edit-mode][value=focus]').click();document.querySelector('#channel-rules').open=true;document.querySelector('[name=allowedChannels]').value='Invalid Name';document.querySelector('#save').click()");
+  await waitFor(ui, "document.querySelector('#status').dataset.state", "error");
+  assert.equal(await evaluate(ui, "document.querySelector('#channel-rules').open"), true);
+  await evaluate(ui, "document.querySelector('[name=allowedChannels]').value='@Study';document.querySelector('[name=strictChannels]').click();document.querySelector('#save').click()");
+  await waitFor(ui, "document.querySelector('#status').textContent", "Your YouTube settings have been saved.");
+  assert.deepEqual((await settings("get")).youtube.focus.allowedChannels, ["@study"]);
   const beforeTabs = (await call("Target.getTargets")).targetInfos.filter((target) => target.type === "page").length;
-  for (const [file, heading] of [["instagram.html", "Manage Instagram"], ["youtube.html", "Manage YouTube"]]) {
+  for (const [file, heading] of [["instagram.html", "Instagram settings"], ["youtube.html", "YouTube settings"]]) {
     assert.equal(await evaluate(ui, "document.querySelectorAll('.page-nav a').length"), 2);
     await evaluate(ui, `document.querySelector('.page-nav a[href="${file}"]').click()`);
     await waitFor(ui, "document.querySelector('h1')?.textContent", heading);
     await waitFor(ui, "document.querySelector('fieldset')?.disabled", false);
+    if (file === "instagram.html") {
+      await evaluate(ui, "document.querySelector('[name=reels][value=limit]').click()");
+      assert.equal(await evaluate(ui, "document.querySelector('#reel-limit-row').hidden"), false);
+      await evaluate(ui, "document.querySelector('[data-step=\"1\"]').click();document.querySelector('[name=blockExplore]').click();document.querySelector('[name=hideFeed]').click();document.querySelector('#save').click()");
+      await waitFor(ui, "document.querySelector('#status').textContent", "Your Instagram settings have been saved.");
+      const config = (await settings("get")).instagram.focus;
+      assert.equal(config.reels, "limit");
+      assert.equal(config.reelLimit, baseline.instagram.focus.reelLimit + 1);
+      await capture("instagram-sage-paper");
+      await call("Page.reload", {}, ui);
+      await waitFor(ui, "document.querySelector('fieldset')?.disabled", false);
+      assert.equal(await evaluate(ui, "document.querySelector('[name=reels]:checked').value"), "limit");
+      await evaluate(ui, "document.querySelector('[name=reels][value=block]').click()");
+      assert.equal(await evaluate(ui, "document.querySelector('#reel-limit-row').hidden"), true);
+    }
+    await call("Emulation.setDeviceMetricsOverride", { width: 390, height: 844, deviceScaleFactor: 1, mobile: true }, ui);
+    assert.equal(await evaluate(ui, "document.documentElement.scrollWidth <= innerWidth"), true, `${file} overflows on mobile`);
+    if (file === "youtube.html") {
+      await evaluate(ui, "document.querySelector('#channel-rules').open=true");
+      assert.equal(await evaluate(ui, "document.documentElement.scrollWidth <= innerWidth"), true);
+    }
+    await call("Emulation.setDeviceMetricsOverride", { width: 1360, height: 1100, deviceScaleFactor: 1, mobile: false }, ui);
   }
   const afterTabs = (await call("Target.getTargets")).targetInfos.filter((target) => target.type === "page").length;
   assert.equal(afterTabs, beforeTabs);
@@ -52,11 +112,13 @@ export async function testSettings({ call, evaluate, settings, delay, extension,
     ["https://www.instagram.com/reel/one/", "#focusup-instagram-gate"],
   ]) {
     await call("Page.navigate", { url }, site);
-    const expression = `!!document.querySelector('${gate}')`;
+    const expression = `!!document.querySelector('${gate}') || !!document.querySelector('#focusup-reels-block-overlay')`;
     await waitFor(site, expression, true);
     await settings("mode", { profileId: "personal" });
     await waitFor(site, expression, false);
     await settings("mode", { profileId: "focus" });
+    // Reel blocking returns Home, so revisit the blocked destination after switching back.
+    await call("Page.navigate", { url }, site);
     await waitFor(site, expression, true);
   }
   await call("Fetch.disable", {}, site);
@@ -67,5 +129,5 @@ export async function testSettings({ call, evaluate, settings, delay, extension,
   }
   await settings("mode", { profileId: baseline.activeProfileId });
   await evaluate(ui, "chrome.storage.local.remove('allowedDomains')");
-  console.log("PASS: YouTube/Instagram settings links stay in the same tab; old website exceptions cannot bypass either adapter; mode changes apply correctly.");
+  console.log("PASS: Sage & Paper saves, per-mode editing, restore, channel validation, Reel stepper, reload persistence, responsive layout, and same-tab navigation. Old exceptions cannot bypass either adapter.");
 }

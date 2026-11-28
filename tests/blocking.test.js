@@ -198,3 +198,10 @@ test("stored website lists keep valid entries and their order during cleanup", a
   assert.equal(Object.hasOwn(settings, "allowedDomains"), false);
   assert.equal(settings.activeProfileId, "focus");
 });
+
+ test("older Reel limits migrate to ten without losing restrictions", async () => {
+  stored.instagram = { focus: { reels: "limit", reelLimit: 20, blockExplore: true, hideFeed: true } };
+  const result = await send("get");
+  assert.deepEqual(result.settings.instagram.focus, { reels: "limit", reelLimit: 10, blockExplore: true, hideFeed: true });
+  assert.equal((await send("instagram", { profileId: "focus", config: { reels: "limit", reelLimit: 11 } })).ok, false);
+});

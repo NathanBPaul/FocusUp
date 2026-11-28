@@ -35,7 +35,11 @@ export async function getSettings() {
   const instagram = {};
   for (const id of ["focus", "personal"]) {
     try {
-      instagram[id] = globalThis.FocusUpInstagram.normalize(stored.instagram?.[id]);
+      const raw = stored.instagram?.[id];
+      // Preserve existing restrictions when upgrading an older 11–20 Reel allowance.
+      const migrated = Number.isInteger(raw?.reelLimit) && raw.reelLimit > 10 && raw.reelLimit <= 20
+        ? { ...raw, reelLimit: 10 } : raw;
+      instagram[id] = globalThis.FocusUpInstagram.normalize(migrated);
     } catch {
       instagram[id] = globalThis.FocusUpInstagram.defaults();
     }

@@ -2,79 +2,148 @@
 <html lang="en">
   <head>
     <meta charset="utf-8" />
-    <meta name="viewport" content="width=device-width,initial-scale=1" />
-    <title>Manage YouTube · FocusUp</title>
-    <link rel="stylesheet" href="youtube.css" />
-  </head>
-  <body>
-    <main>
-      <h1>Manage YouTube</h1>
+  <meta name="viewport" content="width=device-width,initial-scale=1" />
+<title>YouTube settings · FocusUp</title>
+<link rel="stylesheet" href="youtube.css" />
+</head>
+<body>
+  <header class="site-header">
+    <div class="header-inner">
+      <a class="brand" href="../popup/popup.html" aria-label="FocusUp home">
+        <span class="brand-mark" aria-hidden="true">
+        </span>FocusUp</a>
       <nav class="page-nav" aria-label="Manage settings">
-        <a href="youtube.html" aria-current="page">Manage YouTube</a>
-        <a href="instagram.html">Manage Instagram</a>
+        <a href="youtube.html" aria-current="page">YouTube</a>
+        <a href="instagram.html" >Instagram</a>
       </nav>
-      <p>Make YouTube work for you. Choose what you want to see and what you'd rather avoid.</p>
-      <p>
-        <small>
-          If you've blocked YouTube entirely in FocusUp, these settings won't override that
-          restriction.
-        </small>
-      </p>
-      <label>
-        Customize settings for
-        <select id="profile">
-          <option value="focus">Focus Mode</option>
-          <option value="personal">Personal Mode</option>
-        </select>
+    </div>
+  </header>
+  <main>
+    <header class="page-heading">
+      <h1>YouTube settings</h1>
+      <p>A little less distraction. A little more intention.</p>
+    </header>
+    <div class="mode-picker">
+      <span id="mode-label">Editing settings for</span>
+      <select id="profile" hidden disabled aria-hidden="true" tabindex="-1">
+        <option value="focus">Focus Mode</option>
+        <option value="personal">Personal Mode</option>
+      </select>
+      <div class="mode-options" role="group" aria-labelledby="mode-label">
+        <label>
+          <input type="radio" name="edit-mode" value="focus" disabled />
+        <span>Focus Mode</span>
       </label>
-      <p id="active"></p>
-      <form id="config">
-        <fieldset disabled>
-          <legend>What can you access?</legend>
-          <label>
-            YouTube Shorts
-            <select name="shorts">
-              <option value="allow">Allow all Shorts</option>
-              <option value="first">Block after the first Short</option>
-              <option value="block">Block all Shorts</option>
-            </select>
-          </label>
-          <p>
-            Choose how much access you want to short videos: watch without restrictions, stop when
-            you move to the next Short, or prevent Shorts from opening.
-          </p>
-          <div id="toggles"></div>
-          <label>
-            Channels I want to allow
-            <textarea
-              name="allowedChannels"
-              rows="5"
-              placeholder="@Veritasium&#10;@3blue1brown"
-            ></textarea>
-          </label>
-          <p>
-            Enter one YouTube channel handle or channel ID link per line. You can add up to 200
-            channels to each list.
-          </p>
-          <label>
-            Channels I want to block
-            <textarea name="blockedChannels" rows="5" placeholder="@example"></textarea>
-          </label>
-          <p>
-            Videos from these channels will be blocked, even if they also appear in your allowed
-            list.
-          </p>
-          <p>
-            Add a channel using its @handle or channel ID link. For better accuracy, you can add
-            both. Channel names alone won't work. Use an @handle such as @Veritasium or a link
-            starting with youtube.com/channel/UC instead of older /c/ links.
-          </p>
-          <button type="submit">Save YouTube settings</button>
-        </fieldset>
-      </form>
-      <p id="status" role="status" aria-live="polite">Loading your YouTube settings…</p>
-      <button id="reload" type="button">Restore saved settings</button>
-    </main>
-    <script type="module" src="youtube.js"></script>
-  </body>
+      <label>
+        <input type="radio" name="edit-mode" value="personal" disabled />
+      <span>Personal Mode</span>
+    </label>
+  </div>
+</div>
+<p id="active" class="mode-note">
+</p>
+<form id="config">
+  <fieldset disabled>
+    <legend class="sr-only">YouTube controls</legend>
+    <section class="settings-card" >
+      <h2>
+        <span class="section-number" aria-hidden="true">01</span>Short videos</h2>
+      <div class="segments" role="group" aria-label="YouTube Shorts">
+        <label>
+          <input type="radio" name="shorts" value="allow" checked />
+        <span>Allow all</span>
+      </label>
+      <label>
+        <input type="radio" name="shorts" value="first"  />
+      <span>First only</span>
+    </label>
+    <label>
+      <input type="radio" name="shorts" value="block"  />
+    <span>Block</span>
+  </label>
+</div>
+<p class="hint" id="short-note">Choose how much access you want to Shorts.</p>
+</section>
+<section class="settings-card" >
+  <h2>
+    <span class="section-number" aria-hidden="true">02</span>Distractions</h2>
+  <label class="setting-row">
+    <span>Hide Home feed<small>Removes videos, Shorts and topic suggestions from Home. Search stays available.</small></span>
+    <input type="checkbox" role="switch" name="hideHome" />
+</label>
+<label class="setting-row">
+  <span>Hide entire sidebar<small>Removes the left menu, including Subscriptions.</small></span>
+  <input type="checkbox" role="switch" name="hideSidebar" />
+</label>
+<label class="setting-row">
+  <span>Hide related videos<small>Also stops YouTube from automatically playing a suggested video next.</small></span>
+  <input type="checkbox" role="switch" name="hideRelated" />
+</label>
+<label class="setting-row">
+  <span>Hide comments<small>Removes comments from videos and Shorts.</small></span>
+  <input type="checkbox" role="switch" name="hideComments" />
+</label>
+</section>
+<section class="settings-card">
+  <h2>
+    <span class="section-number" aria-hidden="true">03</span>More controls</h2>
+  <details id="video-access">
+    <summary>
+      <span>Video access<small id="access-summary">Subscriptions and playback</small>
+      </span>
+      <span class="chevron" aria-hidden="true">
+      </span>
+    </summary>
+    <div class="details-body">
+    <label class="setting-row">
+      <span>Allow subscriptions</span>
+      <input type="checkbox" role="switch" name="allowSubscriptions" />
+  </label>
+  <label class="setting-row">
+    <span>Allow watching videos</span>
+    <input type="checkbox" role="switch" name="allowVideos" />
+</label>
+</div>
+</details>
+<details id="channel-rules">
+  <summary>
+    <span>Channel rules<small id="channel-summary">Choose which creators you can watch</small>
+    </span>
+    <span class="chevron" aria-hidden="true">
+    </span>
+  </summary>
+  <div class="details-body">
+    <label class="setting-row">
+      <span>Only approved channels<small>Videos stay blocked until an approved creator is identified.</small>
+      </span>
+      <input type="checkbox" role="switch" name="strictChannels" />
+  </label>
+  <div class="channel-grid">
+    <label class="field-label">Approved channels<textarea name="allowedChannels" rows="4" placeholder="@Veritasium&#10;@3blue1brown" spellcheck="false">
+      </textarea>
+    </label>
+    <label class="field-label">Blocked channels<textarea name="blockedChannels" rows="4" placeholder="@example" spellcheck="false">
+      </textarea>
+    </label>
+  </div>
+  <p class="hint">One @handle or channel ID link per line, up to 200 per list. Blocked channels take priority.</p>
+</div>
+</details>
+</section>
+</fieldset>
+<footer class="save-bar">
+  <div>
+    <p id="status" role="status" aria-live="polite">Loading your YouTube settings…</p>
+    <p class="scope-note">Whole-website blocks still apply.</p>
+  </div>
+  <div class="save-actions">
+    <button id="reload" type="button" class="button-secondary">Restore saved</button>
+    <button id="save" type="submit" class="button-primary" disabled>Save changes</button>
+  </div>
+</footer>
+</form>
+</main>
+<script type="module" src="youtube.js">
+</script>
+</body>
 </html>

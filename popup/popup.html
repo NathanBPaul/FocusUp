@@ -8,45 +8,32 @@
   </head>
   <body>
     <main>
-      <h1>FocusUp</h1>
-      <p>Choose how you want to browse.</p>
-      <fieldset>
-        <legend>Choose your mode</legend>
-        <label>
-          <input type="radio" name="mode" value="focus" />
-          <span>
-            <strong>Focus Mode</strong>
-            <small>Study, work and concentration</small>
-          </span>
-        </label>
-        <label>
-          <input type="radio" name="mode" value="personal" />
-          <span>
-            <strong>Personal Mode</strong>
-            <small>Everyday browsing with your boundaries</small>
-          </span>
-        </label>
+      <header class="popup-header">
+        <div><h1><span class="brand-mark" aria-hidden="true"></span>FocusUp</h1><p>Choose how you browse.</p></div>
+        <button id="retry" type="button" class="icon-button" title="Reload saved settings" aria-label="Reload saved settings"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20 7v5h-5M4 17v-5h5M5.5 8a7 7 0 0 1 11.6-3L20 8M4 16l2.9 3A7 7 0 0 0 18.5 16" /></svg></button>
+      </header>
+      <fieldset class="mode-picker" disabled>
+        <legend class="sr-only">Choose your browsing mode</legend>
+        <label><input type="radio" name="mode" value="focus" /><span>Focus Mode</span></label>
+        <label><input type="radio" name="mode" value="personal" /><span>Personal Mode</span></label>
       </fieldset>
-      <h2 id="list-title">Blocked websites</h2>
-      <form id="domain-form">
-        <label for="domain" class="domain-label">Website address</label>
-        <div class="add-row">
-          <input id="domain" type="text" placeholder="e.g. example.com" required maxlength="2048" />
-          <button type="submit">Add</button>
-        </div>
-      </form>
-      <p class="note">
-        Enter a website address or link. The whole website, including addresses like
-        www.example.com, will be blocked in this mode.
-      </p>
-      <ul id="domains" aria-label="Blocked websites"></ul>
-      <p id="empty">You haven't blocked any websites in this mode yet.</p>
-      <p id="status" role="status" aria-live="polite">Loading your settings…</p>
-      <button id="retry" type="button">Reload settings</button>
-      <p><a href="../settings/youtube.html" target="_blank" rel="noopener">Manage YouTube →</a></p>
-      <p>
-        <a href="../settings/instagram.html" target="_blank" rel="noopener">Manage Instagram →</a>
-      </p>
+      <p class="active-mode"><span class="active-dot" aria-hidden="true"></span><span id="active-mode">Loading mode…</span></p>
+      <section class="card website-card" aria-labelledby="list-title">
+        <h2><span id="domain-count" aria-hidden="true">0</span><span id="list-title">Blocked websites</span></h2>
+        <form id="domain-form">
+          <label for="domain" class="sr-only">Website address</label>
+          <div class="add-row"><input id="domain" type="text" placeholder="Website address" required maxlength="2048" spellcheck="false" autocomplete="off" aria-describedby="domain-help" disabled /><button id="block" type="submit" disabled>Block</button></div>
+        </form>
+        <p id="domain-help" class="hint">Includes subdomains. Applies to this mode.</p>
+        <ul id="domains" aria-label="Blocked websites"></ul>
+        <div id="empty" hidden><svg viewBox="0 0 32 36" aria-hidden="true"><path d="M16 2L29 7v11c0 7-7 12-13 16C10 30 3 25 3 18V7z" /></svg><p>No websites blocked</p><small>Add a website above to set a boundary.</small></div>
+      </section>
+      <nav class="card content-card" aria-labelledby="content-title">
+        <h2 id="content-title">Content settings</h2>
+        <a href="../settings/youtube.html" target="_blank" rel="noopener"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="2" y="5" width="20" height="14" rx="4" /><path d="M10 9l5 3-5 3z" /></svg><span>YouTube</span><span class="arrow" aria-hidden="true">›</span></a>
+        <a href="../settings/instagram.html" target="_blank" rel="noopener"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="3" width="18" height="18" rx="5" /><circle cx="12" cy="12" r="4" /><circle cx="17.5" cy="6.5" r=".7" /></svg><span>Instagram</span><span class="arrow" aria-hidden="true">›</span></a>
+      </nav>
+      <footer><p id="status" role="status" aria-live="polite">Loading your settings…</p></footer>
     </main>
     <script type="module" src="popup.js"></script>
   </body>

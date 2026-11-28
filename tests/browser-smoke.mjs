@@ -3,9 +3,11 @@ import { mkdtemp, readFile } from "node:fs/promises";
 import assert from "node:assert/strict";
 import { testInstagram } from "./instagram-browser.mjs";
 import { testSettings } from "./settings-browser.mjs";
+import { testPopup } from "./popup-browser.mjs";
 const root = process.cwd();
 const delay = (ms) => new Promise((r) => setTimeout(r, ms));
 let eventHandler = () => {};
+const runtimeErrors = [];
 const { tmpdir } = await import("node:os");
 const { join } = await import("node:path");
 const profile = await mkdtemp(join(tmpdir(), "focusup-browser-"));
@@ -46,12 +48,17 @@ try {
   ws.onmessage = (e) => {
     const msg = JSON.parse(e.data);
     if (!msg.id) {
+      if (msg.method === "Runtime.exceptionThrown") runtimeErrors.push(msg.params.exceptionDetails);
       eventHandler(msg);
     }
     if (msg.id) {
       const p = pending.get(msg.id);
       pending.delete(msg.id);
-      msg.error ? p.reject(new Error(JSON.stringify(msg.error))) : p.resolve(msg.result);
+      if (!msg.error && msg.result?.sessionId) {
+        call("Runtime.enable", {}, msg.result.sessionId).then(() => p.resolve(msg.result), p.reject);
+      } else {
+        msg.error ? p.reject(new Error(JSON.stringify(msg.error))) : p.resolve(msg.result);
+      }
     }
   };
   function call(method, params = {}, sessionId) {
@@ -105,7 +112,7 @@ try {
     if (
       await evaluate(
         popup,
-        "document.querySelector('#status')?.textContent.includes('Your settings are applied')",
+        "document.querySelector('#status')?.dataset.state === 'ready'",
       )
     ) {
       break;
@@ -122,6 +129,7 @@ try {
     assert.equal(result.ok, true, JSON.stringify(result));
     return result.settings;
   }
+  await testPopup({ call, evaluate, settings, delay, popup, extension });
   if (!process.argv.includes("--settings-only")) {
     await settings("mode", { profileId: "focus" });
     await settings("add", { profileId: "focus", domain: "example.com" });
@@ -170,7 +178,7 @@ try {
 
     // Exercise the real extension adapter on controlled YouTube DOM responses.
     const fixture =
-      '<!doctype html><html><body><ytd-app><ytd-watch-flexy video-id="one"><ytd-watch-metadata><div id="owner"><ytd-channel-name><a href="/@study">Study</a></ytd-channel-name></div></ytd-watch-metadata></ytd-watch-flexy><div id="related">Related</div><video></video></ytd-app></body></html>';
+      '<!doctype html><html><body><ytd-app><ytd-masthead><button id="guide-button">Menu</button><input id="search" aria-label="Search"></ytd-masthead><div id="guide"><ytd-guide-entry-renderer id="short-row"><yt-formatted-string class="title">Shorts</yt-formatted-string></ytd-guide-entry-renderer><ytd-mini-guide-entry-renderer id="mini-short-row"><a href="https://www.youtube.com/shorts/">Shorts</a></ytd-mini-guide-entry-renderer><ytd-guide-entry-renderer id="sub-row"><a href="/feed/subscriptions">Subscriptions</a></ytd-guide-entry-renderer><ytd-guide-entry-renderer id="gaming-row"><a href="/gaming">Gaming</a></ytd-guide-entry-renderer><ytd-guide-entry-renderer id="trending-row"><a href="/feed/trending">Trending</a></ytd-guide-entry-renderer><ytd-guide-entry-renderer id="home-row"><a href="/">Home</a></ytd-guide-entry-renderer></div><div id="mini-guide">Mini navigation</div><ytd-page-manager id="page-manager"><ytd-browse page-subtype="home"><ytd-feed-filter-chip-bar-renderer id="topics">Gaming</ytd-feed-filter-chip-bar-renderer><ytd-rich-grid-renderer id="home-grid"><ytd-rich-item-renderer id="short-card"><a href="/shorts/first">Short</a></ytd-rich-item-renderer><ytd-rich-item-renderer id="video-card"><a href="/watch?v=one">Video</a><yt-content-metadata-view-model><a href="/@study">Study</a></yt-content-metadata-view-model></ytd-rich-item-renderer></ytd-rich-grid-renderer></ytd-browse></ytd-page-manager><ytd-watch-flexy video-id="one"><ytd-watch-metadata><div id="owner"><ytd-channel-name><a href="/@study">Study</a></ytd-channel-name></div></ytd-watch-metadata><ytd-comments id="comments">Comments</ytd-comments></ytd-watch-flexy><ytd-reel-player-overlay-renderer><button id="comments-button">Comments</button></ytd-reel-player-overlay-renderer><ytd-engagement-panel-section-list-renderer id="shorts-comments-panel" target-id="engagement-panel-comments-section">Shorts comments</ytd-engagement-panel-section-list-renderer><ytm-comment-section-renderer id="mobile-comments">Mobile comments</ytm-comment-section-renderer><div id="related">Related</div><button id="autoplay" class="ytp-autonav-toggle" aria-label="Autoplay is on"><div class="ytp-autonav-toggle-button" aria-checked="true"></div></button><video></video></ytd-app></body></html>';
     const { targetId: ytId } = await call("Target.createTarget", { url: "about:blank" });
     const { sessionId: yt } = await call("Target.attachToTarget", {
       targetId: ytId,
@@ -211,17 +219,62 @@ try {
     }
     const reason = () =>
       evaluate(yt, "document.querySelector('#focusup-reason')?.textContent || ''");
+    const visible = id => evaluate(yt, "getComputedStyle(document.getElementById(" + JSON.stringify(id) + ")).display !== 'none'");
+    const shortsCooldown = () => evaluate(yt, "location.pathname === '/' && !!document.querySelector('#focusup-shorts-cooldown')");
+    await config({ hideSidebar: true });
+    assert.equal(await visible("guide"), false);
+    assert.equal(await visible("mini-guide"), false);
+    assert.equal(await visible("gaming-row"), false);
+    assert.equal(await visible("trending-row"), false);
+    assert.equal(await visible("home-row"), false);
+    assert.equal(await visible("search"), true);
+    await config({});
+    assert.equal(await visible("guide"), true);
+    assert.equal(await visible("mini-guide"), true);
+    assert.equal(await visible("gaming-row"), true);
+    assert.equal(await visible("trending-row"), true);
+    await config({ hideComments: true });
+    assert.equal(await visible("comments"), false);
+    assert.equal(await visible("comments-button"), false);
+    assert.equal(await visible("shorts-comments-panel"), false);
+    assert.equal(await visible("mobile-comments"), false);
+    await settings("mode", { profileId: "personal" });
+    await delay(700);
+    assert.equal(await visible("comments"), true);
+    await settings("mode", { profileId: "focus" });
+    await delay(700);
+    assert.equal(await visible("comments"), false);
+    await config({});
+    assert.equal(await visible("comments"), true);
+    assert.equal(await visible("comments-button"), true);
+    assert.equal(await visible("shorts-comments-panel"), true);
+    assert.equal(await visible("mobile-comments"), true);
+    await evaluate(yt, "document.querySelector('#autoplay').addEventListener('click', function () { const state = this.querySelector('[aria-checked]'); const on = state.getAttribute('aria-checked') !== 'true'; state.setAttribute('aria-checked', String(on)); this.setAttribute('aria-label', on ? 'Autoplay is on' : 'Autoplay is off'); this.dataset.clicks = String(Number(this.dataset.clicks || 0) + 1); })");
     await config({ hideRelated: true });
     assert.equal(
       await evaluate(yt, "getComputedStyle(document.querySelector('#related')).display"),
       "none",
     );
+    assert.equal(await evaluate(yt, "document.querySelector('#autoplay [aria-checked]').getAttribute('aria-checked')"), "false");
+    assert.equal(await evaluate(yt, "document.querySelector('#autoplay').dataset.clicks"), "1");
+    await config({});
+    assert.equal(await evaluate(yt, "document.querySelector('#autoplay [aria-checked]').getAttribute('aria-checked')"), "true");
+    assert.equal(await evaluate(yt, "document.querySelector('#autoplay').dataset.clicks"), "2");
+    await config({ hideRelated: true });
+    await settings("mode", { profileId: "personal" });
+    await delay(700);
+    assert.equal(await evaluate(yt, "document.querySelector('#autoplay [aria-checked]').getAttribute('aria-checked')"), "true");
+    await settings("mode", { profileId: "focus" });
+    await delay(700);
+    assert.equal(await evaluate(yt, "document.querySelector('#autoplay [aria-checked]').getAttribute('aria-checked')"), "false");
+    await config({});
     await config({ strictChannels: true, allowedChannels: ["@study"] });
     assert.equal(await reason(), "");
     await config({ strictChannels: true, allowedChannels: ["@other"] });
     assert.match(await reason(), /allowed channels/);
     await config({ blockedChannels: ["@study"] });
     assert.match(await reason(), /channel is blocked/);
+    assert.equal(await visible("video-card"), false);
     await settings("mode", { profileId: "personal" });
     await delay(700);
     assert.equal(await reason(), "");
@@ -229,33 +282,76 @@ try {
     await config({ allowSearch: false });
     await evaluate(yt, "history.pushState({},'', '/results?search_query=test')");
     await delay(700);
-    assert.match(await reason(), /Search/);
+    assert.equal(await reason(), "");
     await config({ allowSubscriptions: false });
     await evaluate(yt, "history.pushState({},'', '/feed/subscriptions')");
     await delay(700);
     assert.match(await reason(), /Subscriptions/);
+    assert.equal(await visible("sub-row"), false);
     await config({ shorts: "first" });
+    assert.equal(await visible("short-row"), false);
+    assert.equal(await visible("mini-short-row"), false);
     await evaluate(yt, "history.pushState({},'', '/shorts/first')");
     await delay(700);
     assert.equal(await reason(), "");
-    await evaluate(yt, "history.pushState({},'', '/shorts/second')");
+    await evaluate(yt, "document.dispatchEvent(new KeyboardEvent('keydown', {key:'ArrowDown', bubbles:true,cancelable:true}))");
+    await delay(1000);
+    assert.equal(await shortsCooldown(), true);
+    await call("Page.reload", {}, yt);
     await delay(700);
-    assert.match(await reason(), /first Short/);
-    await config({ shorts: "block" });
-    assert.match(await reason(), /Shorts are blocked/);
+    assert.equal(await shortsCooldown(), true);
+    await delay(9500);
+    assert.equal(await shortsCooldown(), false);
+    assert.equal(await evaluate(yt, "document.dispatchEvent(new WheelEvent('wheel', {deltaY:20, cancelable:true}))"), true);
     await config({ shorts: "allow" });
-    assert.equal(await reason(), "");
+    assert.equal(await visible("short-row"), true);
+    assert.equal(await visible("sub-row"), true);
+    await config({ shorts: "first" });
+    await evaluate(yt, "history.pushState({},'', '/shorts/first')");
+    await delay(700);
+    await evaluate(yt, "history.pushState({},'', '/shorts/second')");
+    await delay(1000);
+    assert.equal(await shortsCooldown(), true);
+    await config({ shorts: "block", hideSidebar: true, allowSubscriptions: false });
+    assert.equal(await visible("short-card"), false);
+    assert.equal(await visible("video-card"), true);
+    assert.equal(await visible("home-row"), false);
+    assert.equal(await visible("short-row"), false);
+    assert.equal(await visible("sub-row"), false);
+    await call("Page.navigate", { url: "https://www.youtube.com/shorts/first" }, yt);
+    await delay(1000);
+    assert.equal(await shortsCooldown(), true);
     await config({ allowVideos: false });
+    await evaluate(yt, "history.pushState({},'', '/watch?v=one')");
+    await delay(700);
     assert.match(await reason(), /Watching videos/);
     await config({ hideHome: true });
     await evaluate(yt, "history.pushState({},'', '/')");
     await delay(700);
-    assert.equal(
-      await evaluate(yt, "document.documentElement.classList.contains('focusup-home')"),
-      true,
-    );
+    assert.equal(await visible("page-manager"), false);
+    assert.equal(await visible("home-grid"), false);
+    assert.equal(await visible("topics"), false);
+    assert.equal(await visible("home-row"), true);
+    assert.equal(await visible("search"), true);
     assert.equal(await reason(), "");
+    await config({ hideHome: true, hideSidebar: true });
+    assert.equal(await visible("page-manager"), false);
+    assert.equal(await visible("guide"), false);
+    assert.equal(await visible("search"), true);
+    await evaluate(yt, "history.pushState({},'', '/results?search_query=study')");
+    await delay(700);
+    assert.equal(await visible("page-manager"), true);
+    assert.equal(await visible("guide"), false);
+    assert.equal(await reason(), "");
+    await evaluate(yt, "history.pushState({},'', '/')");
+    await delay(700);
+    await config({ hideSidebar: true });
+    assert.equal(await visible("page-manager"), true);
+    assert.equal(await visible("guide"), false);
     await config({});
+    assert.equal(await visible("page-manager"), true);
+    assert.equal(await visible("home-grid"), true);
+    assert.equal(await visible("topics"), true);
     assert.equal(await reason(), "");
     // Settings form saves to only the selected profile.
     const { targetId: settingsId } = await call("Target.createTarget", {
@@ -281,8 +377,12 @@ try {
     );
     assert.equal((await settings("get")).youtube.focus.hideRelated, true);
     assert.equal((await settings("get")).youtube.personal.hideRelated, false);
+    await evaluate(settingsPage, "document.querySelector('[name=hideComments]').click();document.querySelector('#config').requestSubmit()");
+    await delay(700);
+    assert.equal((await settings("get")).youtube.focus.hideComments, true);
+    assert.equal((await settings("get")).youtube.personal.hideComments, false);
     console.log(
-      "PASS: browser adapter fixtures: recommendation CSS, channels, unknown-channel policy, SPA routes, live mode changes, Shorts first/all/off, search, subscriptions, video pages, Home and settings form persistence.",
+      "PASS: browser adapter fixtures: recommendation CSS, channels, unknown-channel policy, SPA routes, live mode changes, Shorts first/all/off, search always available, subscriptions, video pages, blank Home, full sidebar removal, autoplay control, comments hiding and settings persistence.",
     );
 
     console.log(
@@ -290,6 +390,62 @@ try {
     );
 
     if (process.argv.includes("--live")) {
+      const { targetId: homeId } = await call("Target.createTarget", { url: "https://www.youtube.com/" });
+      const { sessionId: home } = await call("Target.attachToTarget", { targetId: homeId, flatten: true });
+      await call("Emulation.setDeviceMetricsOverride", { width: 1920, height: 1080, deviceScaleFactor: 1, mobile: false }, home);
+      const inspectHome = () => evaluate(home, String.raw`[...document.querySelectorAll("ytd-guide-entry-renderer, ytd-mini-guide-entry-renderer")]
+        .filter(row => [...row.querySelectorAll("a[href]")].some(a => /^\/shorts(?:\/|$)/.test(new URL(a.href).pathname)) ||
+          row.querySelector(".title")?.textContent.trim() === "Shorts")
+        .map(row => getComputedStyle(row).display)`);
+      let before = [];
+      for (let attempt = 0; attempt < 15; attempt++) {
+        before = await inspectHome();
+        if (before.some(display => display !== "none")) break;
+        await delay(500);
+      }
+      if (before.some(display => display !== "none")) {
+        await config({ shorts: "block", hideSidebar: true, allowSubscriptions: false });
+        const blocked = await inspectHome();
+        assert.ok(blocked.length > 0 && blocked.every(display => display === "none"), JSON.stringify(blocked));
+        await config({});
+        assert.ok((await inspectHome()).some(display => display !== "none"));
+        console.log("PASS: live YouTube Home hides and restores the actual Shorts sidebar entry.");
+      } else {
+        console.log("SKIP: live YouTube did not render a visible Shorts sidebar entry.");
+      }
+
+      const homeState = () => evaluate(home, `(() => {
+        const manager = document.querySelector('ytd-page-manager');
+        const guide = document.querySelector('#guide, ytd-guide-renderer');
+        const search = [...document.querySelectorAll('ytd-masthead input, ytd-masthead ytd-searchbox, ytd-masthead yt-searchbox, ytd-masthead [role=search]')].find(el => el.getClientRects().length > 0);
+        return {
+          app: !!document.querySelector('ytd-app'),
+          manager: manager ? getComputedStyle(manager).display : null,
+          guide: guide ? getComputedStyle(guide).display : null,
+          search: !!search,
+        };
+      })()`);
+      const liveHome = await homeState();
+      if (liveHome.app && liveHome.manager && liveHome.search) {
+        await config({ hideHome: true, hideSidebar: true });
+        const hidden = await homeState();
+        assert.equal(hidden.manager, "none");
+        assert.equal(hidden.search, true);
+        if (hidden.guide) assert.equal(hidden.guide, "none");
+        await config({ hideHome: false, hideSidebar: true });
+        const sidebarOnly = await homeState();
+        assert.notEqual(sidebarOnly.manager, "none");
+        if (sidebarOnly.guide) assert.equal(sidebarOnly.guide, "none");
+        await config({ hideHome: true });
+        const homeOnly = await homeState();
+        assert.equal(homeOnly.manager, "none");
+        if (homeOnly.guide) assert.notEqual(homeOnly.guide, "none");
+        await config({});
+        console.log("PASS: live YouTube Home, full sidebar and search visibility.");
+      } else {
+        console.log("SKIP: live YouTube Home did not expose the standard feed and search layout.", JSON.stringify(liveHome));
+      }
+
       const { targetId: liveId } = await call("Target.createTarget", {
         url: "https://www.youtube.com/watch?v=jNQXAC9IVRw",
       });
@@ -304,6 +460,33 @@ try {
       );
       console.log("LIVE YouTube:", JSON.stringify(report));
       if (report.app) {
+        const autoplayStatus = () => evaluate(live, "document.querySelector('.ytp-autonav-toggle-button')?.getAttribute('aria-checked') ?? null");
+        const originalAutoplay = await autoplayStatus();
+        if (originalAutoplay === "true" || originalAutoplay === "false") {
+          await config({ hideRelated: true });
+          assert.equal(await autoplayStatus(), "false");
+          await call("Page.reload", {}, live);
+          await delay(4000);
+          assert.equal(await autoplayStatus(), "false");
+          await config({});
+          assert.equal(await autoplayStatus(), originalAutoplay);
+          console.log("PASS: live YouTube autoplay turns off, stays off after reload and restores its prior state.");
+        } else {
+          console.log("SKIP: live YouTube did not render an autoplay switch.");
+        }
+        await evaluate(live, "window.scrollTo(0, document.body.scrollHeight)");
+        await delay(1200);
+        const commentsDisplay = () => evaluate(live, "(() => { const comments = document.querySelector('ytd-comments'); return comments ? getComputedStyle(comments).display : null; })()");
+        const beforeComments = await commentsDisplay();
+        if (beforeComments && beforeComments !== "none") {
+          await config({ hideComments: true });
+          assert.equal(await commentsDisplay(), "none");
+          await config({});
+          assert.notEqual(await commentsDisplay(), "none");
+          console.log("PASS: live YouTube comments hide and restore.");
+        } else {
+          console.log("SKIP: live YouTube did not render a visible comments section.");
+        }
         await config({ allowVideos: false });
         await delay(700);
         assert.match(
@@ -340,28 +523,34 @@ try {
       }
     }
 
-    await testInstagram({
+    if (!process.argv.includes("--youtube-only")) {
+      await testInstagram({
+        call,
+        evaluate,
+        settings,
+        delay,
+        extension,
+        live: process.argv.includes("--live"),
+        setEventHandler: (handler) => {
+          eventHandler = handler;
+        },
+      });
+    }
+  }
+  if (!process.argv.includes("--youtube-only")) {
+    await testSettings({
       call,
       evaluate,
       settings,
       delay,
       extension,
-      live: process.argv.includes("--live"),
       setEventHandler: (handler) => {
         eventHandler = handler;
       },
     });
   }
-  await testSettings({
-    call,
-    evaluate,
-    settings,
-    delay,
-    extension,
-    setEventHandler: (handler) => {
-      eventHandler = handler;
-    },
-  });
+  assert.deepEqual(runtimeErrors, [], "Unhandled browser runtime errors: " + JSON.stringify(runtimeErrors));
+  console.log("PASS: no unhandled JavaScript exceptions in instrumented browser targets.");
   await call("Browser.close");
 } finally {
   if (ws) {

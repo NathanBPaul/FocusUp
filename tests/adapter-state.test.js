@@ -48,6 +48,7 @@ test("YouTube ignores stale settings reads after rapid mode changes", async () =
       context,
     );
   }
+  context.FocusUpShortsGuard = { apply() {} };
   vm.runInContext(
     await readFile(new URL("../src/adapters/youtube.js", import.meta.url), "utf8"),
     context,

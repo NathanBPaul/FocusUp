@@ -69,26 +69,24 @@ export async function testInstagram({
   assert.match(await reason(), /Explore/);
   await configure({ reels: "block" });
   await route("/reel/one/");
-  assert.match(await reason(), /Reels are blocked/);
-  assert.equal(
-    await evaluate(page, "getComputedStyle(document.querySelector('.permalink')).display"),
-    "none",
-  );
+  assert.equal(await evaluate(page, "location.pathname"), "/");
+  assert.equal(await evaluate(page, "!!document.querySelector('#focusup-reels-block-overlay')"), true);
+  await configure({ reels: "allow" });
   await route("/nasa/reels/");
+  await configure({ reels: "block" });
   assert.match(await reason(), /Reels are blocked/);
+  await configure({ reels: "allow" });
   await route("/reel/one/");
   await configure({ reels: "limit", reelLimit: 1 });
   assert.equal(await reason(), "");
-  await route("/reels/two/");
-  assert.match(await reason(), /limit of 1 Reel/);
+  await evaluate(page, "document.dispatchEvent(new WheelEvent('wheel', {deltaY: 20, bubbles:true, cancelable:true}))");
+  await delay(300);
+  assert.equal(await evaluate(page, "!!document.querySelector('#focusup-reels-block-overlay')"), true);
+  await configure({ reels: "allow" });
   await route("/direct/inbox/");
   assert.equal(await reason(), "");
-  assert.notEqual(
-    await evaluate(page, "getComputedStyle(document.querySelector('main')).display"),
-    "none",
-  );
+  assert.notEqual(await evaluate(page, "getComputedStyle(document.querySelector('main')).display"), "none");
   await route("/reel/two/");
-  assert.equal(await reason(), "");
   await configure({ reels: "limit", reelLimit: 2 });
   await route("/reel/three/");
   assert.equal(await reason(), "");
@@ -148,7 +146,7 @@ export async function testInstagram({
     flatten: true,
   });
   await delay(700);
-  assert.equal(await evaluate(ui, "document.querySelector('h1').textContent"), "Manage Instagram");
+  assert.equal(await evaluate(ui, "document.querySelector('h1').textContent"), "Instagram settings");
   await evaluate(
     ui,
     "document.querySelector('[name=blockExplore]').checked=true;document.querySelector('#config').requestSubmit()",

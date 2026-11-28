@@ -76,8 +76,10 @@
       return;
     }
     let reason = api.reason(path, config);
-    if (!reason && type === "reels" && config.reels === "limit") {
-      const candidate = path.match(/^\/reels?\/([\w-]+)\/?$/)?.[1];
+    // Direct Reel blocking and single-Reel visits use the ShortBlock scroll guard.
+    if (type === "reels" && (config.reels === "limit" && config.reelLimit === 1)) reason = "";
+    if (!reason && type === "reels" && config.reels === "limit" && config.reelLimit > 1) {
+      const candidate = path.match(/^\/(?:[a-z0-9_.]+\/)?reels?\/([\w-]+)\/?$/i)?.[1];
       const key = candidate && !["audio", "create"].includes(candidate) ? candidate : null;
       if (!key) {
         reason = "This Reel can't be identified. Open an individual Reel to use your viewing limit";
@@ -105,7 +107,9 @@
         return;
       }
       const nextMode = stored.activeProfileId === "focus" ? "focus" : "personal";
-      const next = api.normalize(stored.instagram?.[nextMode]);
+      const raw = stored.instagram?.[nextMode];
+      const next = api.normalize(Number.isInteger(raw?.reelLimit) && raw.reelLimit > 10 && raw.reelLimit <= 20
+        ? { ...raw, reelLimit: 10 } : raw);
       if (nextMode !== mode || next.reels !== config.reels || next.reelLimit !== config.reelLimit) {
         visit.reset();
       }

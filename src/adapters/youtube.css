@@ -1,18 +1,31 @@
-html.focusup-home ytd-browse[page-subtype="home"] #contents,
-html.focusup-related #related,
-html.focusup-related .ytp-endscreen-content,
-html.focusup-related .ytp-ce-element,
-html.focusup-shorts ytd-reel-shelf-renderer,
-html.focusup-shorts ytd-rich-shelf-renderer[is-shorts],
-html.focusup-shorts ytd-reel-item-renderer,
-html.focusup-shorts yt-shorts-lockup-view-model,
-html.focusup-shorts a[href^="/shorts/"],
-html.focusup-sidebar ytd-guide-entry-renderer:has(a[href^="/shorts"]),
-html.focusup-sidebar ytd-mini-guide-entry-renderer:has(a[href^="/shorts"]),
-html.focusup-sidebar ytd-guide-entry-renderer:has(a[href^="/feed/trending"]),
-html.focusup-sidebar ytd-guide-entry-renderer:has(a[href^="/gaming"]) {
+/* These classes follow the active profile and are restored when its settings change. */
+/* On Home, keep YouTube's masthead and search while hiding every feed surface. */
+html.focusup-home :is(ytd-page-manager, ytd-browse[page-subtype="home"], ytd-rich-grid-renderer, ytd-feed-filter-chip-bar-renderer, yt-chip-cloud-renderer, ytm-browse-home, ytm-browse, ytm-feed-filter-chip-bar-renderer),
+/* The sidebar control removes the whole desktop or mobile navigation. */
+html.focusup-sidebar :is(#guide, #mini-guide, ytd-guide-renderer, ytd-mini-guide-renderer, tp-yt-app-drawer, ytm-pivot-bar-renderer, ytm-pivot-bar),
+html.focusup-sidebar ytd-masthead #guide-button,
+html.focusup-related :is(#related, ytd-watch-next-secondary-results-renderer, ytm-watch-next-secondary-results-renderer, ytm-single-column-watch-next-results-renderer #related),
+html.focusup-related :is(.ytp-endscreen-content, .ytp-ce-element, .ytp-autonav-endscreen-upnext-container),
+html.focusup-comments :is(ytd-comments, ytm-comment-section-renderer, ytm-comments-section-renderer, ytm-comments-entry-point-header-renderer),
+html.focusup-comments ytd-watch-flexy #comments,
+html.focusup-comments ytm-watch #comments,
+html.focusup-comments ytd-engagement-panel-section-list-renderer[target-id="engagement-panel-comments-section"],
+html.focusup-comments ytd-reel-player-overlay-renderer #comments-button,
+html.focusup-shorts :is(ytd-reel-shelf-renderer, ytd-rich-shelf-renderer[is-shorts], ytd-reel-item-renderer, yt-shorts-lockup-view-model, ytm-shorts-lockup-view-model, ytm-shorts-lockup-view-model-v2),
+html.focusup-shorts .focusup-shorts-shelf,
+.focusup-sidebar-hidden,
+.focusup-channel-hidden {
   display: none !important;
 }
+
+/* Only hide mixed shelves or cards when they don't contain a regular video. */
+html.focusup-shorts :is(ytd-rich-shelf-renderer, ytd-shelf-renderer, ytd-rich-item-renderer, yt-lockup-view-model, ytd-video-renderer, ytd-compact-video-renderer):has(
+  a[href^="/shorts/"], a[href^="https://www.youtube.com/shorts/"], [overlay-style="SHORTS"],
+  yt-shorts-lockup-view-model, ytm-shorts-lockup-view-model, ytm-shorts-lockup-view-model-v2
+):not(:has(a[href^="/watch?"], a[href^="https://www.youtube.com/watch?"])) {
+  display: none !important;
+}
+
 #focusup-gate {
   position: fixed !important;
   inset: 0 !important;
@@ -36,6 +49,12 @@ html.focusup-gated {
 html.focusup-gated video {
   visibility: hidden !important;
 }
-.focusup-channel-hidden {
-  display: none !important;
+
+/* YouTube reserves space for its guide even when the guide is hidden. */
+html.focusup-sidebar ytd-app {
+  --ytd-guide-width: 0px !important;
+  --ytd-mini-guide-width: 0px !important;
+}
+html.focusup-sidebar :is(ytd-page-manager, #page-manager, #content.ytd-app) {
+  margin-left: 0 !important;
 }

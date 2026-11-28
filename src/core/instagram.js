@@ -17,8 +17,8 @@
       next.reels = raw.reels;
     }
     if (raw.reelLimit !== undefined) {
-      if (!Number.isInteger(raw.reelLimit) || raw.reelLimit < 1 || raw.reelLimit > 20) {
-        throw new Error("Choose a Reel limit between 1 and 20.");
+      if (!Number.isInteger(raw.reelLimit) || raw.reelLimit < 1 || raw.reelLimit > 10) {
+        throw new Error("Choose a Reel limit between 1 and 10.");
       }
       next.reelLimit = raw.reelLimit;
     }
@@ -40,7 +40,7 @@
     if (path === "/") {
       return "home";
     }
-    if (/^\/[a-z0-9_.]{1,30}\/reels\/?$/i.test(path)) {
+    if (/^\/[a-z0-9_.]{1,30}\/reels?(?:\/|$)/i.test(path)) {
       return "reels";
     }
     return "other";

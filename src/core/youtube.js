@@ -4,8 +4,8 @@
     shorts: "allow",
     hideHome: false,
     hideRelated: false,
+    hideComments: false,
     hideSidebar: false,
-    allowSearch: true,
     allowSubscriptions: true,
     allowVideos: true,
     strictChannels: false,
@@ -22,7 +22,7 @@
       }
       path = url.pathname;
     }
-    path = path.replace(/^\//, "").replace(/\/$/, "");
+    path = decodeURIComponent(path).replace(/^\//, "").replace(/\/$/, "");
     if (/^channel\/UC[\w-]{22}$/.test(path)) {
       return path.slice(8);
     }
@@ -52,12 +52,21 @@
     }
     return next;
   }
+  function hideSidebarLink(href, config) {
+    let path;
+    try {
+      const url = new URL(href, "https://www.youtube.com");
+      if (!["youtube.com", "www.youtube.com", "m.youtube.com"].includes(url.hostname)) return false;
+      path = url.pathname;
+    } catch { return false; }
+    if (config.hideSidebar) return true;
+    if (/^\/shorts(?:\/|$)/.test(path)) return config.shorts !== "allow";
+    if (/^\/feed\/subscriptions\/?$/.test(path)) return !config.allowSubscriptions;
+    return false;
+  }
   function reason(path, config, identities = []) {
     if (/^\/shorts(?:\/|$)/.test(path) && config.shorts === "block") {
       return "Shorts are blocked";
-    }
-    if (path === "/results" && !config.allowSearch) {
-      return "Search is blocked";
     }
     if (/^\/feed\/subscriptions\/?$/.test(path) && !config.allowSubscriptions) {
       return "Subscriptions are blocked";
@@ -79,5 +88,5 @@
     }
     return "";
   }
-  globalThis.FocusUpYouTube = Object.freeze({ defaults, normalize, channel, reason });
+  globalThis.FocusUpYouTube = Object.freeze({ defaults, normalize, channel, reason, hideSidebarLink });
 })();

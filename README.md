@@ -34,36 +34,42 @@ Rules affect subsequent top-level navigations, including reloads. Already loaded
 
 Future work: rebuild presets, then consider focus sessions, commitments, and private analytics.
 
-## YouTube controls (v0.3)
+## YouTube controls
 Open **Manage YouTube** from the popup. Select which mode to edit, configure it, and save. Editing does not activate a mode; switching modes in the popup applies its saved controls to open YouTube tabs.
 
-- Shorts: allow, allow the first Short in a continuous Shorts visit, or block all. Leaving Shorts or switching modes resets the first-Short allowance. Reloading the tab also resets it; this is a browsing aid, not a commitment lock.
-- Hide Home recommendations, related/end-screen recommendations, and selected distracting sidebar links.
-- Allow or restrict search, subscriptions, and video pages.
+- Shorts: allow, allow one Short, or block all. Both guarded modes hide the Shorts sidebar entry. Single-Short mode intercepts downward scrolling, ArrowDown/PageDown/End and upward swipes, returns to Home, and shows a 10-second cooldown that survives navigation and reload. Block all also hides Shorts shelves and redirects direct Shorts visits.
+- Hide the full Home feed and topic suggestions, the entire sidebar, related and end-screen suggestions, and comments. Hiding related videos also turns off YouTube autoplay for suggested next videos on regular watch pages, then restores the previous autoplay state when disabled.
+- Search stays available. Allow or restrict subscriptions and video pages.
 - Save channel allowlists and blocklists as @handles or /channel/UC… URLs, one per line. Blocklist wins. Strict access permits videos only after an allowed creator is identified; unknown creators are blocked. Recognized channel cards are hidden according to these rules, too.
 - Whole-domain blocks always apply before the YouTube content adapter. Both modes start with permissive YouTube defaults, preserving earlier settings.
 
 Channel aliases are not resolved through an external API: save both the handle and channel ID when needed. Creator matching uses rendered links, so identification depends on YouTube's markup. Desktop YouTube is the primary tested layout; mobile layouts and embeds may lack creator metadata and remain blocked in strict mode. Content controls act after the document starts loading, pause blocked playback, and update on navigation; they are not a network-level guarantee that video data never loads. YouTube UI changes may require adapter updates.
 
-Browser verification: with Node.js 22+ and Edge installed, run `node tests/browser-smoke.mjs`. Set `FOCUSUP_BROWSER` to another Chromium executable if needed. The test uses a temporary isolated browser profile, real DNR redirects, controlled YouTube document responses with the actual extension content scripts, and settings form interactions. Add `--live` to verify a live desktop watch page, channel lists, and persistence after reload. Live checks require network access and can be affected by consent or anti-bot pages. No packages need installing.
+Browser verification: with Node.js 22+ and Edge installed, run `node tests/browser-smoke.mjs`. Set `FOCUSUP_BROWSER` to another Chromium executable if needed. The test uses a temporary isolated browser profile, real DNR redirects, controlled YouTube document responses with the actual extension content scripts, and settings form interactions. Add `--live` to verify live desktop Home and watch pages, channel rules, comments, autoplay, and persistence after reload. Live checks require network access and can be affected by consent or anti-bot pages. No packages need installing.
 
 After updating the extension, reload it in chrome://extensions and refresh existing YouTube tabs once to inject the new adapter. Subsequent setting and mode changes apply automatically.
 
 ## Instagram controls (v0.4)
 Open **Manage Instagram** from the popup, choose Focus Mode or Personal Mode, and save. Both modes start with unrestricted Instagram access; existing website and YouTube settings are preserved.
 
-- Allow all Reels, block all Reels, or allow 1–20 distinct Reels during a visit. Choose 1 to stop after the first Reel. Returning to a previously allowed Reel doesn't use another allowance.
-- Leaving Reels, switching modes, changing the Reel allowance, or reloading the tab starts a new visit. This is a browsing aid, not a commitment lock. Unidentified Reels remain blocked while a limit is active.
+- Allow all Reels, block all Reels, or allow 1–10 distinct Reels during a visit. Choose 1 to stop after the first Reel. Returning to a previously allowed Reel doesn't use another allowance.
+- A limit of 1 uses ShortBlock’s wheel, keyboard and swipe guard with a 10-second cooldown. Reels-tab advances return Home and retain the first Reel for this tab; individual and DM Reel viewers pause in place. Limits of 2–10 use the distinct-Reel counter and reset when leaving Reels or changing settings.
 - Block Explore independently. Hide the homepage's main feed, including posts and stories, while leaving navigation outside the main feed available.
 - Messaging routes remain accessible when feed, Explore, or Reel settings are active. A Reel opened on a separate Reel page follows Reel restrictions. Media played inside a message may remain accessible. Whole-website blocking still blocks Instagram, including messages.
 
-The desktop Instagram adapter supports Reels, Explore, and homepage feed controls. A generic Reels page without an identifiable Reel URL is blocked when a limit is active. Instagram layout changes may require adapter updates.
+The desktop Instagram adapter supports Reels, Explore, and homepage feed controls. The single-Reel guard discovers the first visible Reel on the Reels tab and detects shared Reel viewers using their matching permalink. Limits above one require an identifiable Reel URL. Instagram layout changes may require adapter updates.
 
 No additional permissions, backend, accounts, or dependencies are added. The adapter batches DOM changes and disconnects its observer when all controls are off. Content restrictions apply after document loading starts and pause blocked playback; they do not prevent all media data from downloading.
 
 Verification: `npm test` includes Instagram policy, Reel allowance, migration and mode-isolation checks. `node tests/browser-smoke.mjs` also tests the actual Instagram adapter against controlled document responses: Reels, Explore, feed restoration, messaging routes, settings form validation, reload persistence, and DNR precedence. Live feeds, Reel scrolling, and DMs need a separate manual check; fixture tests don't prove support for every current Instagram layout.
 
 To try it, reload FocusUp in chrome://extensions and refresh open Instagram tabs. In Focus Mode, save a Reel limit of 1, enable Explore blocking and feed hiding, then check those pages and messaging. Switch to Personal Mode with default settings and confirm access returns. Close/reopen settings and restart Chrome to confirm persistence.
+
+## Sage & Paper settings
+The YouTube and Instagram pages use warm ivory surfaces, sage controls, local serif headings, and numbered sections. Short-video controls and mode selection use keyboard-accessible radio groups. YouTube video access and channel rules expand when needed; Instagram shows its Reel stepper only when a limit is selected. Choosing a mode edits its saved configuration; the active browsing mode is shown separately. Save changes applies the edits, and Restore saved reloads the currently selected mode.
+
+## Sage & Paper popup
+The compact popup shares the settings pages’ ivory and sage palette and serif headings. Modes apply immediately, each mode shows its own blocked-site count, and long website lists scroll inside the card. YouTube and Instagram links open the full settings pages. The refresh icon reloads saved settings; no Save button is needed.
 
 ## Settings navigation
 Manage YouTube and Manage Instagram link to each other in the same tab. Both are also accessible from the popup.
@@ -80,3 +86,7 @@ npm exec --yes --package=prettier@3.6.2 -- prettier --write src popup settings b
 ```
 
 Formatting tools are development utilities; the extension itself still has no external runtime dependencies.
+
+Scroll guards were ported from NathanBPaul/ShortBlock main (6719cc9d71c320be8b8573d419c170c74c9d8b8c), adapting storage to FocusUp’s local profile settings and keeping FocusUp wording. `tests/scroll-guard.test.js` verifies input interception, cooldown persistence, direct-route blocking, allowed mode, and DM scrolling. Live authenticated YouTube and Instagram layouts still need manual verification.
+
+`node tests/shorts-sidebar-browser.mjs` checks whole-row hiding and restoration in expanded and compact YouTube sidebars using a Chromium browser (set `FOCUSUP_BROWSER` when Edge is unavailable).

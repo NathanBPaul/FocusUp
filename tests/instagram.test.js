@@ -12,9 +12,10 @@ test("Instagram settings default to permissive access and validate Reel limits",
     hideFeed: false,
   });
   assert.equal(api.normalize({ blockExplore: "true" }).blockExplore, false);
-  for (const reelLimit of [0, 21, 1.5, "2"]) {
+  for (const reelLimit of [0, 11, 20, 1.5, "2"]) {
     assert.throws(() => api.normalize({ reelLimit }));
   }
+  assert.equal(api.normalize({ reelLimit: 10 }).reelLimit, 10);
   assert.equal(api.route("/accounts/login/"), "other");
 });
 
@@ -27,6 +28,8 @@ test("Reel, Explore and messaging rules stay independent", () => {
   assert.equal(api.reason("/settings/", config), "");
   assert.equal(api.route("/reels/one/"), "reels");
   assert.equal(api.route("/nasa/reels/"), "reels");
+  assert.equal(api.route("/nasa/reel/one/"), "reels");
+  assert.match(api.reason("/nasa/reel/one/", config), /Reels/);
 });
 
 test("Reel allowance tracks distinct Reels and resets between visits", () => {
