@@ -28,9 +28,10 @@ test("blocking countdown changes all three numbers and redirects only at zero", 
   };
   const context = vm.createContext({
     Date: { now: () => now },
-    window: { innerHeight: 825 },
+    window: { innerHeight: 825, addEventListener() {} },
     getComputedStyle: () => ({ fontWeight: "700", fontSize: "710px", fontFamily: "Georgia", lineHeight: "568px" }),
     document: {
+      addEventListener() {},
       createElement: tag => tag === "canvas" ? { getContext: () => ({
         measureText(value) {
           const [actualBoundingBoxAscent, actualBoundingBoxDescent] = shapes[value] || shapes[1];
@@ -87,4 +88,59 @@ test("blocking countdown changes all three numbers and redirects only at zero", 
   assert.equal(element.removed, true);
   assert.equal(classes.has("focusup-block-active"), false);
   assert.equal(interval, null);
+});
+
+test("hidden blocking screens resync immediately with the original token and deadline", async () => {
+  for (const protocol of ["https:", "chrome-extension:"]) {
+    let now = 100000;
+    let interval;
+    const handlers = {};
+    const sent = [];
+    const nodes = new Map();
+    const element = {
+      setAttribute() {}, remove() {},
+      querySelector(selector) {
+        if (!nodes.has(selector)) nodes.set(selector, { textContent: "" });
+        return nodes.get(selector);
+      },
+    };
+    const context = vm.createContext({
+      Date: { now: () => now },
+      crypto: { randomUUID: () => "document-token" },
+      location: { protocol },
+      window: {
+        addEventListener: (name, fn) => { handlers[name] = fn; },
+      },
+      document: {
+        addEventListener: (name, fn) => { handlers[name] = fn; },
+        createElement: tag => tag === "canvas" ? { getContext: () => null } : element,
+        documentElement: { append() {}, classList: { add() {}, toggle() {} } },
+      },
+      setInterval: fn => { interval = fn; return 1; },
+      clearInterval() {},
+      chrome: {
+        runtime: {
+          id: "focusup",
+          sendMessage: message => { sent.push(message); return Promise.resolve({ ok: true }); },
+        },
+        tabs: { getCurrent: callback => callback({ id: 17 }) },
+      },
+    });
+    vm.runInContext(await readFile(new URL("../src/adapters/block-screen.js", import.meta.url), "utf8"), context);
+    context.FocusUpBlockScreen.show({
+      id: "gate", kicker: "BLOCKED", heading: "Take a breath.", message: "Paused.",
+      mode: "focus", redirectText: "Heading back in {seconds} seconds",
+    });
+    const before = sent.length;
+    now += 500;
+    handlers.visibilitychange();
+    handlers.blur();
+    assert.equal(sent.length, before + 2);
+    assert.equal(sent.at(-1).until, 110000, "Hiding the page must not restart its countdown");
+    assert.equal(sent.at(-1).token, "document-token");
+    assert.equal(sent.at(-1).tabId, protocol === "chrome-extension:" ? 17 : undefined);
+    now = 110000;
+    interval();
+    assert.equal(sent.at(-1).until, 0, "Completing the countdown releases the tab");
+  }
 });

@@ -16,6 +16,10 @@
     }
   }
 
+  // Re-register immediately when a tab is hidden; background timers may be throttled.
+  document.addEventListener("visibilitychange", syncCountdownTab);
+  window.addEventListener("blur", syncCountdownTab);
+
   function updateGhost(ghost, value) {
     ghost.textContent = value;
     const context = document.createElement("canvas").getContext("2d");

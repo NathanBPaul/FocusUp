@@ -32,7 +32,13 @@ let dynamicRules = [];
 let failRules = false;
 let failStorage = false;
 const listeners = {};
+const ignoredEvent = { addListener() {} };
 globalThis.chrome = {
+  tabs: {
+    onActivated: ignoredEvent, onCreated: ignoredEvent, onAttached: ignoredEvent,
+    onRemoved: ignoredEvent, onUpdated: ignoredEvent,
+  },
+  windows: { onFocusChanged: ignoredEvent },
   runtime: {
     id: "test",
     getURL: (path) => "chrome-extension://test/" + path,
@@ -41,6 +47,7 @@ globalThis.chrome = {
     onStartup: { addListener: (fn) => (listeners.startup = fn) },
   },
   storage: {
+    session: { get: async () => ({}), set: async () => {} },
     local: {
       get: async () => structuredClone(stored),
       set: async (values) => {

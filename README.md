@@ -92,3 +92,11 @@ Formatting tools are development utilities; the extension itself still has no ex
 Scroll guards were ported from NathanBPaul/ShortBlock main (6719cc9d71c320be8b8573d419c170c74c9d8b8c), adapting storage to FocusUp’s local profile settings and keeping FocusUp wording. `tests/scroll-guard.test.js` verifies input interception, cooldown persistence, direct-route blocking, allowed mode, and DM scrolling. Live authenticated YouTube and Instagram layouts still need manual verification.
 
 `node tests/shorts-sidebar-browser.mjs` checks whole-row hiding and restoration in expanded and compact YouTube sidebars using a Chromium browser (set `FOCUSUP_BROWSER` when Edge is unavailable).
+
+## Countdown tab return
+
+While a blocking screen's ten-second countdown is running, opening or selecting another tab returns to the blocking tab. Switching to another normal browser window also brings the blocking window forward. New-tab creation, activation, late URL updates, moving tabs between windows, and background-worker wake all recheck the current tab state. Hidden blocking screens immediately resync their countdown instead of relying only on background timers. Temporary tab-strip or window-focus failures are retried.
+
+The original countdown deadline is preserved. Tab switching becomes available again when the countdown finishes, the screen is removed, or its tab is closed. Normal and incognito windows remain separate; switching to another app does not force the browser forward. If several countdowns are active, the earliest deadline takes priority. This does not prevent closing the blocked tab, leaving the site in that tab, or disabling the extension.
+
+Verification: `npm test` includes new-tab and window switching, registration timing, retries, expiry, worker wake, moved and closed tabs, simultaneous countdowns, website blocking screens, and hidden-page synchronization. For a live browser check, reload FocusUp and refresh existing YouTube/Instagram tabs, trigger a blocking screen, then repeatedly open a new tab with both the + button and Ctrl+T and switch to another browser window. Confirm the blocking screen returns during the countdown and that tabs work normally once it reaches zero. `node tests/live-block-screen.mjs --tab-return` remains available for live Shorts and website-block checks.
