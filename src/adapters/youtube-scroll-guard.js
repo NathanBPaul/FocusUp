@@ -9,7 +9,6 @@
   let profile;
   let firstShort = "";
   let redirecting = false;
-  let lockTimer = null;
   let touchStart = null;
   const isShortsPage = () => /^\/shorts(?:\/|$)/.test(location.pathname);
 
@@ -35,74 +34,36 @@
   const isLocked = () => lockUntil() > Date.now();
 
   function removeOverlay() {
-    if (lockTimer) clearInterval(lockTimer);
-
-    lockTimer = null;
-    document.getElementById(OVERLAY_ID)?.remove();
-  }
-
-  function updateCountdown() {
-    const countdown = document.getElementById("focusup-short-countdown");
-
-    const seconds = Math.max(
-      0,
-      Math.ceil((lockUntil() - Date.now()) / 1000)
-    );
-
-    if (countdown && countdown.textContent !== String(seconds)) countdown.textContent = String(seconds);
-
-    if (seconds === 0) {
-      saveLock(0);
-      removeOverlay();
-    }
+    FocusUpBlockScreen.remove(OVERLAY_ID);
   }
 
   function showOverlay() {
     if (!isLocked() || !document.documentElement) return;
     document.querySelectorAll("video,audio").forEach(media => { if (!media.paused) media.pause(); });
-
-    if (!document.getElementById(OVERLAY_ID)) {
-      const overlay = document.createElement("div");
-      overlay.id = OVERLAY_ID;
-      overlay.setAttribute("role", "dialog");
-      overlay.setAttribute("aria-modal", "true");
-
-      const panel = document.createElement("div");
-      panel.className = "focusup-short-panel";
-
-      const heading = document.createElement("h1");
-      heading.className = "focusup-short-heading";
-      heading.textContent = "Take a short break";
-
-      const message = document.createElement("p");
-      message.className = "focusup-short-message";
-      message.textContent =
-        "FocusUp has paused Shorts scrolling for 10 seconds. You can continue on YouTube Home when the countdown ends.";
-
-      const countdown = document.createElement("div");
-      countdown.className = "focusup-short-countdown";
-      countdown.id = "focusup-short-countdown";
-      countdown.setAttribute("aria-live", "assertive");
-
-      panel.append(heading, message, countdown);
-      overlay.append(panel);
-      document.documentElement.append(overlay);
-    }
-
-    updateCountdown();
-
-    if (!lockTimer) {
-      lockTimer = setInterval(updateCountdown, 100);
-    }
+    FocusUpBlockScreen.show({
+      id: OVERLAY_ID,
+      kicker: "YOUTUBE / SHORTS PAUSED",
+      heading: "Naah, that's enough scrolling.",
+      message: mode === "block"
+        ? "Your friendly neighbourhood FocusUp is keeping Shorts out of the way. Take a breath. The algorithm can wait."
+        : "You've reached your one Short for this visit. Take a breath. The algorithm can wait.",
+      mode: profile,
+      redirectText: "Heading back to the start in {seconds} seconds",
+      until: lockUntil(),
+      onFinish: () => {
+        saveLock(0);
+        if (isShortsPage() && !redirecting) {
+          redirecting = true;
+          location.replace(location.origin + "/");
+        }
+      },
+    });
   }
 
   function triggerCooldown() {
+    if (redirecting) return;
     if (!isLocked()) saveLock(Date.now() + COOLDOWN_MS);
     showOverlay();
-    if (isShortsPage() && !redirecting) {
-      redirecting = true;
-      location.replace(location.origin + "/");
-    }
   }
 
   function apply(shorts, activeProfile) {
@@ -115,6 +76,7 @@
     profile = activeProfile;
     mode = shorts;
     if (!document.documentElement) return;
+    if (redirecting) return;
     document.documentElement.classList.toggle("focusup-short-hide-entry", mode !== "allow");
     document.documentElement.classList.toggle("focusup-short-hide-shorts", mode === "block");
 

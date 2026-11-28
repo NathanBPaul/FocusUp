@@ -114,42 +114,19 @@
   }
 
   function gate(reason) {
-    let overlay = document.getElementById("focusup-gate");
     document.documentElement.classList.toggle("focusup-gated", !!reason);
-    if (!reason) {
-      overlay?.remove();
-      return;
-    }
-    if (!overlay) {
-      overlay = document.createElement("div");
-      overlay.id = "focusup-gate";
-      overlay.setAttribute("role", "region");
-      overlay.setAttribute("aria-label", "Blocked by your FocusUp settings");
-      const panel = document.createElement("section"),
-        title = document.createElement("h1"),
-        text = document.createElement("p"),
-        link = document.createElement("a");
-      title.textContent = "FocusUp · YouTube";
-      text.id = "focusup-reason";
-      link.href = "https://www.youtube.com/";
-      link.textContent = "Return to YouTube Home";
-      panel.append(title, text, link);
-      overlay.append(panel);
-      document.documentElement.append(overlay);
-    }
-    const text =
-      reason +
-      ". You're using " +
-      (mode === "focus" ? "Focus Mode" : "Personal Mode") +
-      ". To change this, open FocusUp and choose Manage YouTube.";
-    if (overlay.querySelector("#focusup-reason").textContent !== text) {
-      overlay.querySelector("#focusup-reason").textContent = text;
-    }
-    document.querySelectorAll("video,audio").forEach((media) => {
-      if (!media.paused) {
-        media.pause();
-      }
+    if (!reason) { FocusUpBlockScreen.remove("focusup-gate"); return; }
+    FocusUpBlockScreen.show({
+      id: "focusup-gate",
+      kicker: "YOUTUBE / VIDEO BLOCKED",
+      heading: "Naah, we don't do that here.",
+      message: reason + ". Your " + (mode === "focus" ? "Focus Mode" : "Personal Mode") + " setting is doing its job.",
+      mode,
+      messageId: "focusup-reason",
+      redirectText: "Heading back in {seconds} seconds",
+      onFinish: () => location.replace(location.origin + "/"),
     });
+    document.querySelectorAll("video,audio").forEach(media => { if (!media.paused) media.pause(); });
   }
   function apply() {
     queued = false;

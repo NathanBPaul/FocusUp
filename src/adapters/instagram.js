@@ -10,42 +10,20 @@
   const observer = new MutationObserver(schedule);
 
   function gate(reason) {
-    if (!document.documentElement) {
-      return;
-    }
-    let overlay = document.querySelector("#focusup-instagram-gate");
+    if (!document.documentElement) return;
     document.documentElement.classList.toggle("focusup-instagram-gated", !!reason);
-    if (!reason) {
-      overlay?.remove();
-      return;
-    }
-    if (!overlay) {
-      overlay = document.createElement("div");
-      overlay.id = "focusup-instagram-gate";
-      overlay.setAttribute("role", "region");
-      overlay.setAttribute("aria-label", "Blocked by your FocusUp settings");
-      const panel = document.createElement("section"),
-        heading = document.createElement("h1");
-      const text = document.createElement("p"),
-        home = document.createElement("a");
-      heading.textContent = "FocusUp · Instagram";
-      text.id = "focusup-instagram-reason";
-      home.href = "https://www.instagram.com/";
-      home.textContent = "Go to Instagram Home";
-      panel.append(heading, text, home);
-      overlay.append(panel);
-      document.documentElement.append(overlay);
-    }
-    const text = `${reason}. You're using ${mode === "focus" ? "Focus Mode" : "Personal Mode"}. To change this, open FocusUp and choose Manage Instagram.`;
-    const target = overlay.querySelector("#focusup-instagram-reason");
-    if (target.textContent !== text) {
-      target.textContent = text;
-    }
-    document.querySelectorAll("video,audio").forEach((media) => {
-      if (!media.paused) {
-        media.pause();
-      }
+    if (!reason) { FocusUpBlockScreen.remove("focusup-instagram-gate"); return; }
+    FocusUpBlockScreen.show({
+      id: "focusup-instagram-gate",
+      kicker: location.pathname.startsWith("/explore") ? "INSTAGRAM / EXPLORE BLOCKED" : "INSTAGRAM / REELS BLOCKED",
+      heading: location.pathname.startsWith("/explore") ? "Nice try. Explore can wait." : "Naah, that's enough scrolling.",
+      message: reason + ". Your " + (mode === "focus" ? "Focus Mode" : "Personal Mode") + " setting is doing its job.",
+      mode,
+      messageId: "focusup-instagram-reason",
+      redirectText: "Teleporting back home in {seconds} seconds",
+      onFinish: () => location.replace("/"),
     });
+    document.querySelectorAll("video,audio").forEach(media => { if (!media.paused) media.pause(); });
   }
   function apply() {
     queued = false;
@@ -76,8 +54,11 @@
       return;
     }
     let reason = api.reason(path, config);
-    // Direct Reel blocking and single-Reel visits use the ShortBlock scroll guard.
-    if (type === "reels" && (config.reels === "limit" && config.reelLimit === 1)) reason = "";
+    // The scroll guard owns direct Reel pages and the Reels tab.
+    const guardedReel = /^\/reels?\/?$/i.test(path) ||
+      /^\/(?:reels?\/[^/]+|[^/]+\/reel\/[^/]+)\/?$/i.test(path);
+    if (type === "reels" && guardedReel &&
+      (config.reels === "block" || (config.reels === "limit" && config.reelLimit === 1))) reason = "";
     if (!reason && type === "reels" && config.reels === "limit" && config.reelLimit > 1) {
       const candidate = path.match(/^\/(?:[a-z0-9_.]+\/)?reels?\/([\w-]+)\/?$/i)?.[1];
       const key = candidate && !["audio", "create"].includes(candidate) ? candidate : null;

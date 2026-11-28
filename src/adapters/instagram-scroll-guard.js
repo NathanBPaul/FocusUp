@@ -2,8 +2,8 @@
   "use strict";
 
   const OVERLAY_ID = "focusup-reels-block-overlay";
-  const COUNTDOWN_ID = "focusup-reels-countdown";
   const LOCK_KEY = "__focusup_instagram_lock_until";
+  const RETURN_KEY = "__focusup_instagram_return_after_lock";
 
   const TAB_ACTIVE_KEY = "__focusup_instagram_reels_tab_active";
   const FIRST_REEL_KEY = "__focusup_instagram_first_reel_path";
@@ -14,7 +14,7 @@
   const DOM_WORK_DELAY_MS = 150;
 
   let mode = "off";
-  let timer = null;
+  let activeProfile = "focus";
   let observer = null;
   let routeCheckQueued = false;
   let returningHome = false;
@@ -238,102 +238,41 @@
   }
 
   function removeOverlay() {
-    if (timer !== null) {
-      clearInterval(timer);
-      timer = null;
-    }
-
-    document.getElementById(OVERLAY_ID)?.remove();
-  }
-
-  function updateCountdown() {
-    const countdown = document.getElementById(COUNTDOWN_ID);
-    if (!countdown) return;
-
-    const remaining = Math.max(
-      0,
-      Math.ceil((getLockUntil() - now()) / 1000)
-    );
-
-    if (countdown.textContent !== String(remaining)) countdown.textContent = String(remaining);
-
-    if (remaining === 0) {
-      saveLockUntil(0);
-      removeOverlay();
-    }
+    FocusUpBlockScreen.remove(OVERLAY_ID);
   }
 
   function showOverlay() {
     if (!document.documentElement || !isLocked()) return;
     document.querySelectorAll("video,audio").forEach(media => { if (!media.paused) media.pause(); });
-
-    let overlay = document.getElementById(OVERLAY_ID);
-
-    if (!overlay) {
-      overlay = document.createElement("div");
-      overlay.id = OVERLAY_ID;
-      overlay.setAttribute("role", "dialog");
-      overlay.setAttribute("aria-modal", "true");
-      overlay.setAttribute("aria-labelledby", "focusup-reels-heading");
-
-      const panel = document.createElement("div");
-      panel.className = "focusup-reels-panel";
-
-      const heading = document.createElement("h1");
-      heading.id = "focusup-reels-heading";
-      heading.className = "focusup-reels-heading";
-      heading.textContent = "Take a short break";
-
-      const message = document.createElement("p");
-      message.className = "focusup-reels-message";
-      message.textContent = "FocusUp has paused Reels scrolling for 10 seconds. Wait for the countdown, then choose what to watch next.";
-
-      const countdown = document.createElement("div");
-      countdown.id = COUNTDOWN_ID;
-      countdown.className = "focusup-reels-countdown";
-      countdown.setAttribute("aria-live", "off");
-      countdown.setAttribute("aria-label", "Seconds remaining");
-
-      panel.append(heading, message, countdown);
-      overlay.append(panel);
-      document.documentElement.append(overlay);
-    }
-
-    updateCountdown();
-
-    if (timer === null) {
-      timer = setInterval(updateCountdown, 200);
-    }
+    FocusUpBlockScreen.show({
+      id: OVERLAY_ID,
+      kicker: "INSTAGRAM / REELS PAUSED",
+      heading: "Naah, that's enough scrolling.",
+      message: mode === "all"
+        ? "Your friendly neighbourhood FocusUp is keeping Reels out of the way. Take a breath. The endless scroll can wait."
+        : "You've reached your one Reel for this visit. Take a breath. The endless scroll can wait.",
+      mode: activeProfile,
+      redirectText: "Teleporting back home in {seconds} seconds",
+      until: getLockUntil(),
+      onFinish: () => {
+        const path = readSession(RETURN_KEY) || "/";
+        saveLockUntil(0);
+        writeSession(RETURN_KEY, "");
+        removeOverlay();
+        if (location.pathname + location.search !== path) {
+          returningHome = path === "/";
+          location.replace(path);
+        }
+      },
+    });
   }
 
   function startCooldown({ returnHome = false } = {}) {
-    if (isLocked()) {
-      if (returnHome && location.pathname !== "/") {
-        clearReelsTabState();
-
-        if (!returningHome) {
-          returningHome = true;
-          location.replace("/");
-        }
-      } else {
-        showOverlay();
-      }
-
-      return;
+    if (!isLocked()) {
+      saveLockUntil(now() + COOLDOWN_MS);
+      writeSession(RETURN_KEY, returnHome ? "/" : (isDirectInboxPath() ? location.pathname + location.search : "/"));
     }
-
-    saveLockUntil(now() + COOLDOWN_MS);
-
-    if (returnHome) {
-      clearReelsTabState();
-      returningHome = true;
-
-      if (location.pathname !== "/") {
-        location.replace("/");
-        return;
-      }
-    }
-
+    if (returnHome) clearReelsTabState();
     showOverlay();
   }
 
@@ -497,6 +436,7 @@
 
   function checkCurrentRoute() {
     if (mode === "off") return;
+    if (returningHome && location.pathname !== "/") return;
     if (location.pathname === "/") returningHome = false;
 
     if (isDirectInboxPath()) {
@@ -515,7 +455,7 @@
         lastBlockedDmViewer = dmViewer;
         startCooldown();
         const chatPath = readSession(DM_RETURN_KEY);
-        location.replace(isDirectInboxPath(chatPath.split("?")[0]) ? chatPath : "/direct/inbox/");
+        writeSession(RETURN_KEY, isDirectInboxPath(chatPath.split("?")[0]) ? chatPath : "/direct/inbox/");
       }
 
       return;
@@ -624,6 +564,7 @@
 
     if (mode === "off") {
       saveLockUntil(0);
+      writeSession(RETURN_KEY, "");
       clearReelsTabState();
       writeSession(FIRST_REEL_KEY, "");
       clearSessionDmPath();
@@ -729,9 +670,10 @@ function boot() {
         const config = stored.instagram?.[nextProfile] || {};
         const nextMode = config.reels === "block" ? "all" : config.reels === "limit" && (config.reelLimit || 1) === 1 ? "first" : "off";
         if (profile && (profile !== nextProfile || mode !== nextMode)) {
-          saveLockUntil(0); clearReelsTabState(); writeSession(FIRST_REEL_KEY, ""); clearSessionDmPath(); removeOverlay();
+          saveLockUntil(0); writeSession(RETURN_KEY, ""); clearReelsTabState(); writeSession(FIRST_REEL_KEY, ""); clearSessionDmPath(); removeOverlay();
         }
         profile = nextProfile;
+        activeProfile = nextProfile;
         mode = nextMode;
         applyMode();
       } catch { /* The main FocusUp adapter reports settings load errors. */ }

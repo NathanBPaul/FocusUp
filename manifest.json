@@ -2,7 +2,7 @@
   "manifest_version": 3,
   "name": "FocusUp",
   "version": "0.7.1",
-  "minimum_chrome_version": "101",
+  "minimum_chrome_version": "102",
   "description": "Intentional browsing with Focus and Personal website blocklists.",
   "action": {
     "default_popup": "popup/popup.html"
@@ -38,12 +38,14 @@
       ],
       "js": [
         "src/core/instagram.js",
+        "src/adapters/block-screen.js",
         "src/adapters/instagram.js",
         "src/adapters/instagram-scroll-guard.js"
       ],
       "css": [
         "src/adapters/instagram.css",
-        "src/adapters/instagram-scroll-guard.css"
+        "src/adapters/instagram-scroll-guard.css",
+        "src/adapters/block-screen.css"
       ],
       "run_at": "document_start"
     },
@@ -52,10 +54,12 @@
       "run_at": "document_start",
       "css": [
         "src/adapters/youtube.css",
-        "src/adapters/youtube-scroll-guard.css"
+        "src/adapters/youtube-scroll-guard.css",
+        "src/adapters/block-screen.css"
       ],
       "js": [
         "src/core/youtube.js",
+        "src/adapters/block-screen.js",
         "src/adapters/youtube-scroll-guard.js",
         "src/adapters/youtube.js"
       ],

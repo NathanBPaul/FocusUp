@@ -1,5 +1,5 @@
 import { spawn } from "node:child_process";
-import { mkdtemp, readFile } from "node:fs/promises";
+import { mkdtemp, readFile, mkdir, writeFile } from "node:fs/promises";
 import assert from "node:assert/strict";
 import { testInstagram } from "./instagram-browser.mjs";
 import { testSettings } from "./settings-browser.mjs";
@@ -150,6 +150,7 @@ try {
       }
       return { sessionId, location };
     }
+    let firstBlocked;
     for (const domain of ["example.com", "www.example.com"]) {
       const page = await navigate("https://" + domain);
       assert.ok(page.location.includes("/blocked/blocked.html"), page.location);
@@ -158,7 +159,24 @@ try {
         await evaluate(page.sessionId, "document.querySelector('#reason').textContent"),
         /Focus Mode/,
       );
+      if (!firstBlocked) firstBlocked = page;
     }
+    const siteNumbers = () => evaluate(firstBlocked.sessionId, "(() => { const screen = document.querySelector('#focusup-site-gate'); return [screen.querySelector('.focusup-block-number').textContent, screen.querySelector('.focusup-block-ghost').textContent, screen.querySelector('.focusup-block-redirect').textContent.match(/\\d+/)?.[0]]; })()");
+    const siteFirst = await siteNumbers();
+    assert.ok(siteFirst.every(value => value === siteFirst[0]), JSON.stringify(siteFirst));
+    if (process.argv.includes("--capture")) {
+      await mkdir(root + "/.test-captures", { recursive: true });
+      await call("Emulation.setDeviceMetricsOverride", { width: 1812, height: 825, deviceScaleFactor: 1, mobile: false }, firstBlocked.sessionId);
+      const shot = await call("Page.captureScreenshot", { format: "png" }, firstBlocked.sessionId);
+      await writeFile(root + "/.test-captures/implemented-block-screen.png", Buffer.from(shot.data, "base64"));
+    }
+    await delay(1100);
+    const siteNext = await siteNumbers();
+    assert.ok(siteNext.every(value => value === siteNext[0]), JSON.stringify(siteNext));
+    assert.ok(Number(siteNext[0]) < Number(siteFirst[0]));
+    await delay(9000);
+    const destination = await evaluate(firstBlocked.sessionId, "location.href");
+    assert.match(destination, /(?:chrome|brave):\/\/newtab\//, destination);
     await settings("mode", { profileId: "personal" });
     assert.deepEqual(
       await evaluate(workerSession, "chrome.declarativeNetRequest.getDynamicRules()"),
@@ -220,7 +238,8 @@ try {
     const reason = () =>
       evaluate(yt, "document.querySelector('#focusup-reason')?.textContent || ''");
     const visible = id => evaluate(yt, "getComputedStyle(document.getElementById(" + JSON.stringify(id) + ")).display !== 'none'");
-    const shortsCooldown = () => evaluate(yt, "location.pathname === '/' && !!document.querySelector('#focusup-shorts-cooldown')");
+    const shortsCooldown = () => evaluate(yt, "!!document.querySelector('#focusup-shorts-cooldown')");
+    const countdown = id => evaluate(yt, "(() => { const screen = document.getElementById(" + JSON.stringify(id) + "); if (!screen) return null; return [screen.querySelector('.focusup-block-number').textContent, screen.querySelector('.focusup-block-ghost').textContent, screen.querySelector('.focusup-block-redirect').textContent.match(/\\d+/)?.[0]]; })()");
     await config({ hideSidebar: true });
     assert.equal(await visible("guide"), false);
     assert.equal(await visible("mini-guide"), false);
@@ -297,11 +316,23 @@ try {
     await evaluate(yt, "document.dispatchEvent(new KeyboardEvent('keydown', {key:'ArrowDown', bubbles:true,cancelable:true}))");
     await delay(1000);
     assert.equal(await shortsCooldown(), true);
+    const firstCount = await countdown("focusup-shorts-cooldown");
+    assert.ok(firstCount.every(value => value === firstCount[0]), JSON.stringify(firstCount));
+    if (process.argv.includes("--capture")) {
+      await call("Emulation.setDeviceMetricsOverride", { width: 1812, height: 825, deviceScaleFactor: 1, mobile: false }, yt);
+      const shot = await call("Page.captureScreenshot", { format: "png" }, yt);
+      await writeFile(root + "/.test-captures/implemented-shorts-screen.png", Buffer.from(shot.data, "base64"));
+    }
+    await delay(1100);
+    const nextCount = await countdown("focusup-shorts-cooldown");
+    assert.ok(nextCount.every(value => value === nextCount[0]), JSON.stringify(nextCount));
+    assert.ok(Number(nextCount[0]) < Number(firstCount[0]));
     await call("Page.reload", {}, yt);
     await delay(700);
     assert.equal(await shortsCooldown(), true);
-    await delay(9500);
+    await delay(9000);
     assert.equal(await shortsCooldown(), false);
+    assert.equal(await evaluate(yt, "location.pathname"), "/");
     assert.equal(await evaluate(yt, "document.dispatchEvent(new WheelEvent('wheel', {deltaY:20, cancelable:true}))"), true);
     await config({ shorts: "allow" });
     assert.equal(await visible("short-row"), true);

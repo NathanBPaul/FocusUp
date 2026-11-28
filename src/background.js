@@ -1,6 +1,7 @@
 import { isProfileId } from "./core/profiles.js";
 import { buildDynamicRules, normalizeDomain, MAX_DOMAINS } from "./core/rules.js";
 import { getSettings } from "./storage/settings.js";
+import { handleCountdownMessage } from "./block-tab.js";
 let pending = Promise.resolve();
 function enqueue(task) {
   const result = pending.then(task);
@@ -67,6 +68,9 @@ async function handleSettings(message) {
   return next;
 }
 chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
+  if (message?.type === "focusup-countdown") {
+    return handleCountdownMessage(message, sender, sendResponse);
+  }
   if (message?.type !== "focusup-settings" || sender.id !== chrome.runtime.id) {
     return;
   }

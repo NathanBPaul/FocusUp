@@ -26,23 +26,6 @@ html.focusup-shorts :is(ytd-rich-shelf-renderer, ytd-shelf-renderer, ytd-rich-it
   display: none !important;
 }
 
-#focusup-gate {
-  position: fixed !important;
-  inset: 0 !important;
-  z-index: 2147483647 !important;
-  background: #f7f9fc !important;
-  color: #1c2940 !important;
-  display: grid !important;
-  place-content: center !important;
-  padding: 30px !important;
-  font: 18px/1.5 system-ui !important;
-}
-#focusup-gate section {
-  max-width: 600px;
-}
-#focusup-gate a {
-  color: #3454a1;
-}
 html.focusup-gated {
   overflow: hidden !important;
 }

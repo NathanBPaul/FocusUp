@@ -1,0 +1,206 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>FocusUp blocking screen concepts</title>
+  <script>document.documentElement.dataset.view = new URLSearchParams(location.search).get("view") || "gallery";</script>
+  <style>
+    :root { font-family: "Segoe UI", Arial, sans-serif; }
+    * { box-sizing: border-box; }
+    html, body { margin: 0; }
+    body { background: #17251f; }
+    .screen { position: relative; isolation: isolate; width: 100%; min-height: 900px; overflow: hidden; padding: 58px 76px; display: flex; flex-direction: column; }
+    .screen > * { position: relative; z-index: 2; }
+    .top { display: flex; align-items: center; justify-content: space-between; gap: 18px; width: 100%; }
+    .brand { display: inline-flex; align-items: center; gap: 14px; font: 700 30px/1 Georgia, "Times New Roman", serif; letter-spacing: -.035em; white-space: nowrap; }
+    .leaf { position: relative; display: inline-block; width: 34px; height: 34px; flex: none; }
+    .leaf:before, .leaf:after { content: ""; position: absolute; width: 17px; height: 25px; border-radius: 2px 85% 2px 85%; }
+    .leaf:before { left: 3px; top: 6px; background: #aebf9d; transform: rotate(-22deg); }
+    .leaf:after { right: 2px; top: 1px; background: #34583f; transform: rotate(68deg); }
+    .mode { display: inline-flex; align-items: center; gap: 8px; border: 1px solid currentColor; border-radius: 100px; padding: 10px 16px; text-transform: uppercase; letter-spacing: .16em; font-size: 11px; font-weight: 800; white-space: nowrap; }
+    .mode:before { content: ""; width: 7px; height: 7px; border-radius: 50%; background: currentColor; }
+    .eyebrow { text-transform: uppercase; letter-spacing: .22em; font-size: 12px; font-weight: 800; }
+    h1 { font-family: Georgia, "Times New Roman", serif; font-weight: 700; letter-spacing: -.055em; line-height: 1.02; margin: 0; }
+    p { margin: 0; line-height: 1.55; }
+    .redirect { font-weight: 700; letter-spacing: .02em; }
+    .concept-label { display: none; }
+
+    /* 01 — Forest Lantern: a warm card floating above a deep pine backdrop. */
+    .one { background: radial-gradient(circle at 56% 15%, #466c50 0, #244532 40%, #112a22 77%, #0d211d 100%); color: #f7f4ed; }
+    .one:before { content: ""; position: absolute; width: 940px; height: 940px; left: 42%; top: 6%; border: 1px solid rgba(200,222,178,.18); border-radius: 50%; box-shadow: 0 0 0 94px rgba(200,222,178,.035), 0 0 0 188px rgba(200,222,178,.025); }
+    .one .brand .leaf:after { background: #c6d4b4; }
+    .one .mode { color: #e5e9d9; border-color: rgba(229,233,217,.38); background: rgba(255,255,255,.05); }
+    .one .body { flex: 1; display: grid; grid-template-columns: minmax(0, 1.15fr) minmax(330px, .85fr); align-items: center; gap: 72px; max-width: 1230px; margin: auto; width: 100%; }
+    .one .copy { padding: 40px 0 26px; }
+    .one .eyebrow { color: #c9d8b9; margin-bottom: 26px; }
+    .one h1 { max-width: 680px; font-size: clamp(58px, 6vw, 86px); }
+    .one p { max-width: 560px; margin-top: 28px; color: #dce6d4; font-size: 21px; }
+    .one .ring-wrap { display: grid; place-items: center; aspect-ratio: 1; width: min(390px, 100%); justify-self: center; border-radius: 50%; background: conic-gradient(#d1a17d 0 25%, rgba(216,230,204,.2) 25% 100%); padding: 10px; box-shadow: 0 30px 90px rgba(0,0,0,.22), 0 0 80px rgba(167,190,149,.13); }
+    .one .ring { width: 100%; height: 100%; display: flex; align-items: center; justify-content: center; flex-direction: column; border-radius: 50%; background: #e9e9dc; color: #233e31; }
+    .one .ring strong { font: 700 156px/.85 Georgia, serif; letter-spacing: -.09em; margin-right: 15px; }
+    .one .ring span { color: #637060; text-transform: uppercase; letter-spacing: .2em; font-size: 13px; font-weight: 800; margin-top: 18px; }
+    .one .bottom { display: flex; justify-content: space-between; align-items: center; gap: 24px; border-top: 1px solid rgba(236,242,222,.24); padding-top: 24px; color: #d7e3d3; font-size: 16px; }
+    .one .bottom .redirect { color: #f8f1df; }
+
+    /* 02 — Editorial Ink: bold type, copper accent, no card. */
+    .two { background: #19231f; color: #f6f0e4; }
+    .two:before { content: ""; position: absolute; inset: 0; background: repeating-linear-gradient(90deg, transparent 0 150px, rgba(241,231,203,.025) 151px 152px); pointer-events: none; }
+    .two:after { content: "10"; position: absolute; right: -20px; bottom: -130px; font: 700 710px/.8 Georgia, serif; color: rgba(223,206,168,.045); letter-spacing: -.15em; z-index: 0; }
+    .two .top { border-bottom: 1px solid rgba(231,224,203,.25); padding-bottom: 26px; }
+    .two .brand .leaf:after { background: #82967b; }
+    .two .mode { color: #d2a987; border-color: #775a4a; }
+    .two .body { flex: 1; display: grid; grid-template-columns: minmax(0, 1fr) 260px; gap: 50px; align-items: center; max-width: 1240px; width: 100%; margin: auto; }
+    .two .eyebrow { color: #d9a27e; margin-bottom: 32px; }
+    .two h1 { font-size: clamp(64px, 7vw, 104px); max-width: 790px; }
+    .two h1 em { color: #d6a17b; font-style: normal; }
+    .two p { max-width: 630px; color: #cbd5c9; font-size: 22px; margin-top: 30px; }
+    .two .timer { border-left: 2px solid #bc8264; padding-left: 34px; align-self: stretch; display: flex; flex-direction: column; justify-content: center; }
+    .two .timer strong { font: 700 166px/.85 Georgia, serif; color: #f5eee0; letter-spacing: -.09em; }
+    .two .timer span { display: block; margin-top: 22px; color: #b1c1ab; text-transform: uppercase; letter-spacing: .15em; font-size: 12px; font-weight: 800; }
+    .two .bottom { display: flex; align-items: center; gap: 16px; border-top: 1px solid rgba(231,224,203,.25); padding-top: 25px; font-size: 17px; color: #e0d2ba; }
+    .two .bottom:before { content: ""; width: 66px; height: 4px; background: #c58b69; border-radius: 4px; }
+
+    /* 03 — Copper & Sage: two planes with a warm timer slab. */
+    .three { background: linear-gradient(112deg, #603b31 0 57%, #899b84 57% 100%); color: #fff4e8; }
+    .three:before { content: ""; position: absolute; width: 800px; height: 800px; border: 1px solid rgba(250,226,205,.15); border-radius: 50%; left: -500px; bottom: -500px; box-shadow: 0 0 0 85px rgba(250,226,205,.035), 0 0 0 170px rgba(250,226,205,.025); }
+    .three .brand .leaf:after { background: #d1c8aa; }
+    .three .mode { background: #f1e9d9; color: #4b5d48; border: 0; }
+    .three .body { width: 100%; max-width: 1240px; flex: 1; margin: auto; display: grid; grid-template-columns: minmax(0,1.15fr) minmax(330px,.85fr); gap: 70px; align-items: center; }
+    .three .eyebrow { color: #ecc9a9; margin-bottom: 26px; }
+    .three h1 { max-width: 730px; font-size: clamp(62px, 6vw, 88px); }
+    .three p { max-width: 610px; color: #f6e3d5; font-size: 22px; margin-top: 28px; }
+    .three .timer-card { background: #f2ecdf; border-radius: 30px; color: #294732; padding: 38px; max-width: 390px; width: 100%; min-height: 400px; justify-self: end; display: flex; flex-direction: column; justify-content: space-between; box-shadow: 0 24px 65px rgba(38,28,24,.2); transform: rotate(2deg); }
+    .three .timer-card small { text-transform: uppercase; letter-spacing: .17em; font-weight: 800; font-size: 12px; color: #6b7866; }
+    .three .timer-card strong { font: 700 190px/.8 Georgia, serif; letter-spacing: -.12em; margin-left: -7px; }
+    .three .timer-card .track { width: 100%; height: 8px; border-radius: 8px; background: #d8d7c7; overflow: hidden; }
+    .three .timer-card .track:before { content: ""; display: block; width: 23%; height: 100%; background: #a15c48; border-radius: inherit; }
+    .three .bottom { display: flex; justify-content: space-between; gap: 22px; font-size: 16px; border-top: 1px solid rgba(251,235,217,.4); padding-top: 25px; }
+    .three .bottom span:last-child { color: #263f30; font-weight: 800; }
+
+    /* 04 — Midnight Grove: cinematic spotlight and soft glass surface. */
+    .four { background: radial-gradient(circle at 52% 56%, #2a4747, #152c31 42%, #101e23 95%); color: #f3f0e7; align-items: center; }
+    .four:before { content: ""; position: absolute; width: 620px; height: 620px; border: 1px solid rgba(205,223,196,.16); border-radius: 50%; top: 17%; left: calc(50% - 310px); box-shadow: 0 0 0 92px rgba(205,223,196,.035), 0 0 0 186px rgba(205,223,196,.022), 0 0 90px rgba(138,174,142,.16); }
+    .four .top { max-width: 1280px; }
+    .four .brand .leaf:after { background: #b5c7ad; }
+    .four .mode { color: #bfd0bd; border-color: rgba(191,208,189,.5); }
+    .four .card { margin: auto; width: min(820px, 100%); padding: 58px 66px; text-align: center; background: rgba(25,45,42,.84); border: 1px solid rgba(223,230,207,.23); border-radius: 32px; box-shadow: 0 40px 100px rgba(0,0,0,.23); backdrop-filter: blur(18px); }
+    .four .eyebrow { color: #c8a486; margin-bottom: 25px; }
+    .four h1 { font-size: clamp(58px, 5.8vw, 82px); }
+    .four p { margin: 23px auto 0; max-width: 620px; color: #cbd9d0; font-size: 21px; }
+    .four .timer { display: flex; align-items: center; justify-content: center; gap: 22px; margin: 36px auto 0; }
+    .four .timer strong { display: grid; place-items: center; width: 118px; height: 118px; border-radius: 50%; border: 4px solid #c69b7a; color: #fff8ea; font: 700 70px/1 Georgia, serif; }
+    .four .timer span { max-width: 210px; text-align: left; color: #e7e6d7; font-size: 16px; font-weight: 700; }
+    .four .bottom { width: 100%; max-width: 1280px; border-top: 1px solid rgba(223,230,207,.2); padding-top: 23px; text-align: center; color: #c4d3c5; font-size: 15px; }
+
+    /* 05 — Moss Paper: a darker take on the existing cream-card system. */
+    .five { background: #9cac95; color: #f7f4ed; }
+    .five:before { content: ""; position: absolute; inset: 0; background: linear-gradient(145deg, rgba(42,67,50,.38), transparent 50%), repeating-linear-gradient(145deg, rgba(255,255,255,.045) 0 1px, transparent 1px 14px); }
+    .five .top { color: #203b2e; }
+    .five .mode { background: #2a4b37; border-color: #2a4b37; color: #e8eadb; }
+    .five .panel { flex: 1; max-width: 1240px; width: 100%; margin: 46px auto 0; border-radius: 34px 34px 0 0; background: #294732; padding: 62px 70px; display: grid; grid-template-columns: minmax(0, 1.2fr) 250px; gap: 55px; align-items: center; box-shadow: 0 35px 95px rgba(32,57,39,.28); }
+    .five .eyebrow { color: #c7d4ba; margin-bottom: 26px; }
+    .five h1 { max-width: 740px; font-size: clamp(62px, 6vw, 88px); }
+    .five p { max-width: 590px; color: #d8e2d2; font-size: 21px; margin-top: 30px; }
+    .five .timer { align-self: center; justify-self: center; width: 230px; height: 230px; border-radius: 28px; background: #e9e4d5; color: #294732; display: flex; flex-direction: column; align-items: center; justify-content: center; transform: rotate(-4deg); border: 7px solid #b4c5ab; }
+    .five .timer strong { font: 700 120px/.9 Georgia, serif; letter-spacing: -.1em; margin-right: 9px; }
+    .five .timer span { text-transform: uppercase; letter-spacing: .16em; font-weight: 800; color: #718565; font-size: 11px; margin-top: 14px; }
+    .five .bottom { max-width: 1240px; width: 100%; margin: 0 auto; padding: 26px 69px; background: #203a2d; border-radius: 0 0 34px 34px; color: #e3e8d9; font-size: 17px; display: flex; align-items: center; justify-content: space-between; }
+    .five .bottom:after { content: ""; width: 70px; height: 4px; border-radius: 10px; background: #d4ab83; }
+
+    html[data-view="1"] .screen:not(.one), html[data-view="2"] .screen:not(.two), html[data-view="3"] .screen:not(.three), html[data-view="4"] .screen:not(.four), html[data-view="5"] .screen:not(.five) { display: none; }
+    html[data-view="gallery"] body { display: grid; grid-template-columns: repeat(2, minmax(0,1fr)); gap: 24px; padding: 24px; background: #e4e5da; }
+    html[data-view="gallery"] .screen { min-height: 600px; border-radius: 24px; padding: 34px; box-shadow: 0 10px 35px rgba(30,50,35,.12); }
+    html[data-view="gallery"] .concept-label { display: block; position: absolute; left: 50%; top: 5px; transform: translateX(-50%); font: 800 10px/1 "Segoe UI",sans-serif; letter-spacing: .12em; text-transform: uppercase; padding: 8px 11px; border-radius: 7px; background: rgba(20,30,24,.55); color: #fff; z-index: 5; }
+    html[data-view="gallery"] .screen h1 { font-size: 49px; }
+    html[data-view="gallery"] .screen p { font-size: 15px; }
+    html[data-view="gallery"] .brand { font-size: 23px; }
+    html[data-view="gallery"] .leaf { transform: scale(.8); transform-origin: left center; margin-right: -6px; }
+    html[data-view="gallery"] .mode { font-size: 9px; }
+    html[data-view="gallery"] .one .body, html[data-view="gallery"] .three .body { gap: 20px; grid-template-columns: minmax(0,1fr) 180px; }
+    html[data-view="gallery"] .one .ring-wrap { width: 175px; }
+    html[data-view="gallery"] .one .ring strong { font-size: 74px; margin-right: 7px; }
+    html[data-view="gallery"] .one .ring span { font-size: 9px; margin-top: 4px; }
+    html[data-view="gallery"] .two .body { grid-template-columns: minmax(0,1fr) 130px; gap: 25px; }
+    html[data-view="gallery"] .two .timer strong { font-size: 90px; }
+    html[data-view="gallery"] .three .timer-card { min-height: 220px; padding: 23px; }
+    html[data-view="gallery"] .three .timer-card strong { font-size: 100px; }
+    html[data-view="gallery"] .four .card { padding: 34px; }
+    html[data-view="gallery"] .four .timer strong { width: 75px; height: 75px; font-size: 43px; }
+    html[data-view="gallery"] .five { grid-column: 1 / -1; }
+    html[data-view="gallery"] .five .panel { grid-template-columns: minmax(0,1fr) 135px; gap: 18px; padding: 32px; margin-top: 32px; }
+    html[data-view="gallery"] .five .timer { width: 125px; height: 125px; border-radius: 17px; border-width: 4px; }
+    html[data-view="gallery"] .five .timer strong { font-size: 68px; }
+    html[data-view="gallery"] .five .timer span { font-size: 8px; margin-top: 6px; }
+    html[data-view="gallery"] .five .bottom { padding: 20px 32px; font-size: 14px; }
+    @media (max-width: 900px) {
+      .screen { min-height: 760px; padding: 30px 26px; }
+      .brand { font-size: 24px; }
+      .mode { font-size: 9px; padding: 8px 11px; }
+      .one .body, .three .body, .two .body, .five .panel { grid-template-columns: 1fr; gap: 20px; }
+      .one h1, .two h1, .three h1, .four h1, .five h1 { font-size: clamp(48px, 10vw, 72px); }
+      .one p, .two p, .three p, .four p, .five p { font-size: 18px; }
+      .one .ring-wrap { width: 220px; }
+      .one .ring strong { font-size: 92px; }
+      .two .timer { border-left: 0; border-top: 2px solid #bc8264; padding: 12px 0 0; }
+      .two .timer strong { font-size: 92px; }
+      .three .timer-card { justify-self: start; min-height: 180px; width: 210px; padding: 22px; }
+      .three .timer-card strong { font-size: 90px; }
+      .four .card { padding: 34px 24px; }
+      .five .panel { padding: 35px; }
+      .five .timer { width: 165px; height: 165px; justify-self: start; }
+      .five .timer strong { font-size: 80px; }
+      .five .bottom { padding: 22px 35px; }
+      html[data-view="gallery"] body { grid-template-columns: 1fr; }
+    }
+  </style>
+</head>
+<body>
+  <section class="screen one" aria-label="Concept one, Forest Lantern">
+    <span class="concept-label">01 / Forest Lantern</span>
+    <header class="top"><div class="brand"><span class="leaf" aria-hidden="true"></span>FocusUp</div><span class="mode">Focus Mode</span></header>
+    <div class="body">
+      <div class="copy"><div class="eyebrow">YouTube / Shorts paused</div><h1>Naah, that’s enough scrolling.</h1><p>Your friendly neighbourhood FocusUp is keeping endless Shorts out of the way. Take a breath. The algorithm can wait.</p></div>
+      <div class="ring-wrap"><div class="ring"><strong>10</strong><span>seconds left</span></div></div>
+    </div>
+    <footer class="bottom"><span>A little less distraction. A little more intention.</span><span class="redirect">Teleporting back home in 10 seconds</span></footer>
+  </section>
+
+  <section class="screen two" aria-label="Concept two, Editorial Ink">
+    <span class="concept-label">02 / Editorial Ink</span>
+    <header class="top"><div class="brand"><span class="leaf" aria-hidden="true"></span>FocusUp</div><span class="mode">Focus Mode</span></header>
+    <div class="body">
+      <div class="copy"><div class="eyebrow">Website blocked / reddit.com</div><h1>Not today,<br><em>reddit.com.</em></h1><p>Your friendly neighbourhood FocusUp has parked this detour while Focus Mode is on. What you came here for is still waiting.</p></div>
+      <div class="timer"><strong>10</strong><span>seconds remaining</span></div>
+    </div>
+    <footer class="bottom"><span class="redirect">Heading back to the start in 10 seconds</span></footer>
+  </section>
+
+  <section class="screen three" aria-label="Concept three, Copper and Sage">
+    <span class="concept-label">03 / Copper & Sage</span>
+    <header class="top"><div class="brand"><span class="leaf" aria-hidden="true"></span>FocusUp</div><span class="mode">Personal Mode</span></header>
+    <div class="body">
+      <div class="copy"><div class="eyebrow">YouTube / video blocked</div><h1>Naah, we don’t do that here.</h1><p>This video is off the menu in Personal Mode. Your settings are doing their job. The next rabbit hole can wait.</p></div>
+      <div class="timer-card"><small>Automatic redirect</small><strong>10</strong><div class="track"></div></div>
+    </div>
+    <footer class="bottom"><span>Nothing to press. Just a short pause.</span><span class="redirect">Heading back in 10 seconds</span></footer>
+  </section>
+
+  <section class="screen four" aria-label="Concept four, Midnight Grove">
+    <span class="concept-label">04 / Midnight Grove</span>
+    <header class="top"><div class="brand"><span class="leaf" aria-hidden="true"></span>FocusUp</div><span class="mode">Focus Mode</span></header>
+    <div class="card"><div class="eyebrow">Instagram / Explore blocked</div><h1>Nice try.<br>Explore can wait.</h1><p>Your friendly neighbourhood FocusUp is keeping this rabbit hole closed while Focus Mode is on. Take a breath. You’ll be back in a moment.</p><div class="timer"><strong>10</strong><span>Teleporting back home in 10 seconds</span></div></div>
+    <footer class="bottom">A little less distraction. A little more intention.</footer>
+  </section>
+
+  <section class="screen five" aria-label="Concept five, Moss Paper">
+    <span class="concept-label">05 / Moss Paper</span>
+    <header class="top"><div class="brand"><span class="leaf" aria-hidden="true"></span>FocusUp</div><span class="mode">Focus Mode</span></header>
+    <div class="panel">
+      <div class="copy"><div class="eyebrow">Instagram / Reel limit reached</div><h1>Naah, we’ve seen enough.</h1><p>You hit the Reel limit you set for this visit. Take a breath. The endless scroll can wait.</p></div>
+      <div class="timer"><strong>10</strong><span>seconds left</span></div>
+    </div>
+    <footer class="bottom"><span class="redirect">Heading back to the start in 10 seconds</span></footer>
+  </section>
+</body>
+</html>

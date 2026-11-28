@@ -6,7 +6,7 @@ FocusUp is a local-first Manifest V3 Chrome extension for intentional browsing.
 - Separate custom domain blocklists for Focus and Personal.
 - Add a domain or HTTP(S) URL; URLs are normalized to their hostname. Remove entries individually.
 - A listed domain includes its subdomains (example.com includes www.example.com). A listed subdomain does not block its parent.
-- DNR redirects matching top-level HTTP(S) navigations to a local explanation page.
+- DNR redirects matching top-level HTTP(S) navigations to a local blocking screen. It counts down for ten seconds, then opens the browser start page.
 - Switching modes replaces the active dynamic rules immediately. An empty list allows all websites.
 - Both lists and the selected mode persist locally across browser restarts. Existing v0.1 mode selections are preserved.
 - No external services, dependencies, browsing history collection, or automatic categories.
@@ -22,7 +22,7 @@ Storage saves your settings. declarativeNetRequest and HTTP(S) host access allow
 Run `npm test` (Node.js 22 or newer; no install needed) for domain normalization, matching, profile isolation, migration, rule updates, persistence, startup reconciliation, serialized switches, limits, and failure recovery.
 
 Manual browser checks:
-1. In Focus, add example.com. Visit https://example.com and https://www.example.com; both should show the FocusUp explanation.
+1. In Focus, add example.com. Visit https://example.com and https://www.example.com; both should show the FocusUp countdown, then open the browser start page.
 2. Switch to Personal with an empty list and revisit example.com; it should load.
 3. Add a different domain in Personal and verify each mode enforces only its own list.
 4. Remove a domain, then revisit it; it should load.
@@ -37,11 +37,13 @@ Future work: rebuild presets, then consider focus sessions, commitments, and pri
 ## YouTube controls
 Open **Manage YouTube** from the popup. Select which mode to edit, configure it, and save. Editing does not activate a mode; switching modes in the popup applies its saved controls to open YouTube tabs.
 
-- Shorts: allow, allow one Short, or block all. Both guarded modes hide the Shorts sidebar entry. Single-Short mode intercepts downward scrolling, ArrowDown/PageDown/End and upward swipes, returns to Home, and shows a 10-second cooldown that survives navigation and reload. Block all also hides Shorts shelves and redirects direct Shorts visits.
+- Shorts: allow, allow one Short, or block all. Both guarded modes hide the Shorts sidebar entry. Single-Short mode intercepts downward scrolling, ArrowDown/PageDown/End and upward swipes, shows a 10-second countdown that survives reload, then returns to Home. Block all also hides Shorts shelves and shows the countdown on direct Shorts visits.
 - Hide the full Home feed and topic suggestions, the entire sidebar, related and end-screen suggestions, and comments. Hiding related videos also turns off YouTube autoplay for suggested next videos on regular watch pages, then restores the previous autoplay state when disabled.
 - Search stays available. Allow or restrict subscriptions and video pages.
 - Save channel allowlists and blocklists as @handles or /channel/UC… URLs, one per line. Blocklist wins. Strict access permits videos only after an allowed creator is identified; unknown creators are blocked. Recognized channel cards are hidden according to these rules, too.
 - Whole-domain blocks always apply before the YouTube content adapter. Both modes start with permissive YouTube defaults, preserving earlier settings.
+
+Blocked video and subscription pages show the same countdown before returning to YouTube Home. The large number, faint background number, and footer number update together. There is no button to skip or change settings on the blocking screen.
 
 Channel aliases are not resolved through an external API: save both the handle and channel ID when needed. Creator matching uses rendered links, so identification depends on YouTube's markup. Desktop YouTube is the primary tested layout; mobile layouts and embeds may lack creator metadata and remain blocked in strict mode. Content controls act after the document starts loading, pause blocked playback, and update on navigation; they are not a network-level guarantee that video data never loads. YouTube UI changes may require adapter updates.
 
@@ -53,7 +55,7 @@ After updating the extension, reload it in chrome://extensions and refresh exist
 Open **Manage Instagram** from the popup, choose Focus Mode or Personal Mode, and save. Both modes start with unrestricted Instagram access; existing website and YouTube settings are preserved.
 
 - Allow all Reels, block all Reels, or allow 1–10 distinct Reels during a visit. Choose 1 to stop after the first Reel. Returning to a previously allowed Reel doesn't use another allowance.
-- A limit of 1 uses ShortBlock’s wheel, keyboard and swipe guard with a 10-second cooldown. Reels-tab advances return Home and retain the first Reel for this tab; individual and DM Reel viewers pause in place. Limits of 2–10 use the distinct-Reel counter and reset when leaving Reels or changing settings.
+- A limit of 1 uses ShortBlock’s wheel, keyboard and swipe guard with a 10-second countdown. Reels-tab advances return Home and retain the first Reel for this tab; individual and DM Reel viewers pause during the countdown, then return to Home or the message thread. Limits of 2–10 use the distinct-Reel counter and reset when leaving Reels or changing settings.
 - Block Explore independently. Hide the homepage's main feed, including posts and stories, while leaving navigation outside the main feed available.
 - Messaging routes remain accessible when feed, Explore, or Reel settings are active. A Reel opened on a separate Reel page follows Reel restrictions. Media played inside a message may remain accessible. Whole-website blocking still blocks Instagram, including messages.
 
