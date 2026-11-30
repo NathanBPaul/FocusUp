@@ -103,7 +103,7 @@
                                               .mode-options {
                                                 display: inline-flex;
                                                 border: 1px solid #c4caba;
-                                                border-radius: 10px;
+                                                border-radius: 6px;
                                                 padding: 3px;
                                                 gap:3px}
                                                 .mode-options label,.segments label {
@@ -117,7 +117,7 @@
                                                     .mode-options span {
                                                       display: block;
                                                       padding: 8px 22px;
-                                                      border-radius: 7px;
+                                                      border-radius: 3px;
                                                       font-size: 13px;
                                                       font-weight:600}
                                                       .mode-options input:checked+span {
@@ -151,7 +151,7 @@
                                                                   .settings-card {
                                                                     background: var(--surface);
                                                                     border: 1px solid var(--line);
-                                                                    border-radius: 16px;
+                                                                    border-radius: 6px;
                                                                     padding: 21px 25px 15px;
                                                                     margin-bottom:16px}
                                                                     h2 {
