@@ -1,0 +1,59 @@
+/* Shared blocking screen, adapted from the Editorial Ink design. */
+html.focusup-block-active,
+html.focusup-block-active body { overflow: hidden !important; }
+.focusup-block-screen,
+.focusup-block-screen * { box-sizing: border-box !important; }
+.focusup-block-screen {
+  position: fixed !important; inset: 0 !important; z-index: 2147483647 !important;
+  display: flex !important; flex-direction: column !important;
+  overflow: hidden !important; padding: clamp(24px, 4vw, 76px) !important;
+  background: #19231f !important; color: #f6f0e4 !important;
+  font: 18px/1.55 "Segoe UI", Arial, sans-serif !important;
+  cursor: default !important; user-select: none !important;
+  isolation: isolate !important;
+}
+.focusup-block-screen::before {
+  content: "" !important; position: absolute !important; inset: 0 !important; z-index: -1 !important;
+  background: repeating-linear-gradient(90deg,transparent 0 150px,rgba(241,231,203,.025) 151px 152px) !important;
+}
+.focusup-block-top { display: flex !important; justify-content: space-between !important; align-items: center !important; gap: 16px !important; padding-bottom: 26px !important; border-bottom: 1px solid rgba(231,224,203,.25) !important; }
+.focusup-block-brand { display: inline-flex !important; align-items: center !important; gap: 14px !important; color: #f6f0e4 !important; font: 700 30px/1 Georgia,serif !important; letter-spacing: -.035em !important; }
+.focusup-block-leaf { display: inline-block !important; width: 34px !important; height: 34px !important; position: relative !important; flex: none !important; }
+.focusup-block-leaf::before,.focusup-block-leaf::after { content: "" !important; position: absolute !important; width: 17px !important; height: 25px !important; border-radius: 2px 85% 2px 85% !important; }
+.focusup-block-leaf::before { left: 3px !important; top: 6px !important; background: #aebf9d !important; transform: rotate(-22deg) !important; }
+.focusup-block-leaf::after { right: 2px !important; top: 1px !important; background: #82967b !important; transform: rotate(68deg) !important; }
+.focusup-block-mode { display: inline-flex !important; align-items: center !important; gap: 8px !important; border: 1px solid #775a4a !important; border-radius: 100px !important; padding: 10px 16px !important; color: #d2a987 !important; text-transform: uppercase !important; letter-spacing: .16em !important; font: 800 11px/1.2 "Segoe UI",sans-serif !important; white-space: nowrap !important; }
+.focusup-block-mode::before { content: "" !important; width: 7px !important; height: 7px !important; border-radius: 50% !important; background: currentColor !important; }
+.focusup-block-body { flex: 1 !important; display: grid !important; grid-template-columns: minmax(0,1fr) 260px !important; gap: 50px !important; align-items: center !important; max-width: 1240px !important; width: 100% !important; margin: auto !important; }
+.focusup-block-copy { min-width: 0 !important; }
+.focusup-block-kicker { color: #d9a27e !important; margin-bottom: 32px !important; font: 800 12px/1.4 "Segoe UI",sans-serif !important; text-transform: uppercase !important; letter-spacing: .22em !important; }
+.focusup-block-heading { max-width: 790px !important; margin: 0 !important; color: #f6f0e4 !important; font: 700 clamp(54px,7vw,104px)/1.02 Georgia,serif !important; letter-spacing: -.055em !important; overflow-wrap: anywhere !important; }
+.focusup-block-heading-accent:not(:empty) { display: block !important; color: #d9a27e !important; }
+.focusup-block-message { max-width: 630px !important; margin: 30px 0 0 !important; color: #cbd5c9 !important; font: 400 22px/1.55 "Segoe UI",Arial,sans-serif !important; overflow-wrap: anywhere !important; }
+.focusup-block-timer { border-left: 2px solid #bc8264 !important; padding-left: 34px !important; align-self: stretch !important; display: flex !important; flex-direction: column !important; justify-content: center !important; }
+.focusup-block-number { color: #f5eee0 !important; font: 700 166px/.85 Georgia,serif !important; letter-spacing: -.09em !important; font-variant-numeric: tabular-nums !important; }
+.focusup-block-seconds { display: block !important; margin-top: 22px !important; color: #b1c1ab !important; font: 800 12px/1.4 "Segoe UI",sans-serif !important; letter-spacing: .15em !important; text-transform: uppercase !important; }
+.focusup-block-ghost-layer {
+  position: absolute !important;
+  inset: 0 !important;
+  z-index: -1 !important;
+  pointer-events: none !important;
+  mask-image: linear-gradient(to bottom, #000 calc(100% - min(90px, 12%)), rgb(0 0 0 / 50%)) !important;
+}
+.focusup-block-ghost { position: absolute !important; right: clamp(48px,9vw,170px) !important; bottom: -24px !important; color: rgba(223,206,168,.045) !important; font: 700 660px/.8 Georgia,serif !important; letter-spacing: -.15em !important; transform: translateY(var(--focusup-ghost-offset, 0px)) !important; }
+.focusup-block-footer { display: flex !important; align-items: center !important; gap: 16px !important; border-top: 1px solid rgba(231,224,203,.25) !important; padding-top: 25px !important; color: #e0d2ba !important; font: 700 17px/1.4 "Segoe UI",sans-serif !important; }
+.focusup-block-rule { flex: none !important; width: 66px !important; height: 4px !important; background: #c58b69 !important; border-radius: 4px !important; }
+@media (max-width: 700px) {
+  .focusup-block-screen { padding: 24px !important; }
+  .focusup-block-brand { font-size: 25px !important; }
+  .focusup-block-mode { font-size: 9px !important; padding: 8px 10px !important; }
+  .focusup-block-body { grid-template-columns: 1fr !important; gap: 24px !important; align-content: center !important; }
+  .focusup-block-kicker { margin-bottom: 18px !important; }
+  .focusup-block-heading { font-size: clamp(46px,11vw,70px) !important; }
+  .focusup-block-message { font-size: 17px !important; margin-top: 20px !important; }
+  .focusup-block-timer { align-self: auto !important; border-left: 0 !important; border-top: 2px solid #bc8264 !important; padding: 16px 0 0 !important; }
+  .focusup-block-number { font-size: 90px !important; }
+  .focusup-block-seconds { margin-top: 7px !important; }
+  .focusup-block-ghost { font-size: 325px !important; right: 18px !important; bottom: -16px !important; }
+  .focusup-block-footer { font-size: 14px !important; padding-top: 18px !important; }
+}

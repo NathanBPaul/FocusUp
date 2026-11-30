@@ -161,7 +161,7 @@ try {
       );
       if (!firstBlocked) firstBlocked = page;
     }
-    const siteNumbers = () => evaluate(firstBlocked.sessionId, "(() => { const screen = document.querySelector('#focusup-site-gate'); return [screen.querySelector('.focusup-block-number').textContent, screen.querySelector('.focusup-block-ghost').textContent, screen.querySelector('.focusup-block-redirect').textContent.match(/\\d+/)?.[0]]; })()");
+    const siteNumbers = () => evaluate(firstBlocked.sessionId, "(() => { const screen = document.querySelector('#focusup-site-gate'); return [screen.querySelector('.focusup-block-number').textContent, screen.querySelector('.focusup-block-number').getAttribute('aria-label').split(' ')[0]]; })()");
     const siteFirst = await siteNumbers();
     assert.ok(siteFirst.every(value => value === siteFirst[0]), JSON.stringify(siteFirst));
     if (process.argv.includes("--capture")) {
@@ -239,7 +239,7 @@ try {
       evaluate(yt, "document.querySelector('#focusup-reason')?.textContent || ''");
     const visible = id => evaluate(yt, "getComputedStyle(document.getElementById(" + JSON.stringify(id) + ")).display !== 'none'");
     const shortsCooldown = () => evaluate(yt, "!!document.querySelector('#focusup-shorts-cooldown')");
-    const countdown = id => evaluate(yt, "(() => { const screen = document.getElementById(" + JSON.stringify(id) + "); if (!screen) return null; return [screen.querySelector('.focusup-block-number').textContent, screen.querySelector('.focusup-block-ghost').textContent, screen.querySelector('.focusup-block-redirect').textContent.match(/\\d+/)?.[0]]; })()");
+    const countdown = id => evaluate(yt, "(() => { const screen = document.getElementById(" + JSON.stringify(id) + "); if (!screen) return null; return [screen.querySelector('.focusup-block-number').textContent, screen.querySelector('.focusup-block-number').getAttribute('aria-label').split(' ')[0]]; })()");
     await config({ hideSidebar: true });
     assert.equal(await visible("guide"), false);
     assert.equal(await visible("mini-guide"), false);

@@ -71,7 +71,7 @@ export async function testInstagram({
   await route("/reel/one/");
   assert.equal(await evaluate(page, "location.pathname"), "/reel/one/");
   assert.equal(await evaluate(page, "!!document.querySelector('#focusup-reels-block-overlay')"), true);
-  const reelNumbers = () => evaluate(page, "(() => { const screen = document.querySelector('#focusup-reels-block-overlay'); if (!screen) return null; return [screen.querySelector('.focusup-block-number').textContent, screen.querySelector('.focusup-block-ghost').textContent, screen.querySelector('.focusup-block-redirect').textContent.match(/\\d+/)?.[0]]; })()");
+  const reelNumbers = () => evaluate(page, "(() => { const screen = document.querySelector('#focusup-reels-block-overlay'); if (!screen) return null; return [screen.querySelector('.focusup-block-number').textContent, screen.querySelector('.focusup-block-number').getAttribute('aria-label').split(' ')[0]]; })()");
   const firstCount = await reelNumbers();
   assert.ok(firstCount.every(value => value === firstCount[0]), JSON.stringify(firstCount));
   await delay(1100);

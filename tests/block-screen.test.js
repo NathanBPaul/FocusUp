@@ -3,40 +3,36 @@ import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
 import vm from "node:vm";
 
-test("blocking countdown changes all three numbers and redirects only at zero", async () => {
+async function setup() {
   let now = 100_000;
   let interval;
-  let redirects = 0;
   const nodes = new Map();
   const classes = new Set();
   const element = {
     removed: false,
+    style: { values: new Map(), setProperty(name, value) { this.values.set(name, value); } },
     setAttribute() {},
     remove() { this.removed = true; },
     querySelector(selector) {
       if (!nodes.has(selector)) nodes.set(selector, {
-        textContent: "", id: "",
-        getBoundingClientRect: () => ({ top: 281 }),
+        textContent: "", attributes: {},
+        setAttribute(name, value) { this.attributes[name] = value; },
         style: { values: new Map(), setProperty(name, value) { this.values.set(name, value); } },
       });
       return nodes.get(selector);
     },
   };
-  const shapes = {
-    10: [388.28125, 11.09375], 9: [388.28125, 133.125],
-    8: [510.3125, 22.1875], 1: [388.28125, 0],
-  };
   const context = vm.createContext({
     Date: { now: () => now },
-    window: { innerHeight: 825, addEventListener() {} },
-    getComputedStyle: () => ({ fontWeight: "700", fontSize: "710px", fontFamily: "Georgia", lineHeight: "568px" }),
+    window: { addEventListener() {} },
+    getComputedStyle: () => ({ fontWeight: "700", fontSize: "100px", fontFamily: "Georgia" }),
     document: {
       addEventListener() {},
       createElement: tag => tag === "canvas" ? { getContext: () => ({
         measureText(value) {
-          const [actualBoundingBoxAscent, actualBoundingBoxDescent] = shapes[value] || shapes[1];
-          return { actualBoundingBoxAscent, actualBoundingBoxDescent,
-            fontBoundingBoxAscent: 651, fontBoundingBoxDescent: 156 };
+          const [ascent, descent] = { 8: [80, 0], 9: [60, 20], 6: [78, 0] }[value] || [70, 0];
+          return { actualBoundingBoxAscent: ascent, actualBoundingBoxDescent: descent,
+            fontBoundingBoxAscent: 90, fontBoundingBoxDescent: 20 };
         },
       }) } : element,
       documentElement: { append() {}, classList: {
@@ -48,46 +44,61 @@ test("blocking countdown changes all three numbers and redirects only at zero", 
     clearInterval: () => { interval = null; },
   });
   vm.runInContext(await readFile(new URL("../src/adapters/block-screen.js", import.meta.url), "utf8"), context);
-  context.FocusUpBlockScreen.show({
-    id: "test-gate",
-    kicker: "YOUTUBE / BLOCKED",
-    heading: "Take a breath.",
-    message: "This video is blocked.",
-    mode: "focus",
-    redirectText: "Heading back in {seconds} seconds",
-    onFinish: () => { redirects++; },
-  });
+  return { api: context.FocusUpBlockScreen, nodes, classes, element,
+    advance(ms) { now += ms; interval?.(); } };
+}
 
-  const numbers = () => [
-    nodes.get(".focusup-block-number").textContent,
-    nodes.get(".focusup-block-ghost").textContent,
-    nodes.get(".focusup-block-redirect").textContent.match(/\d+/)[0],
-  ];
-  assert.deepEqual(numbers(), ["10", "10", "10"]);
-  const ghostOffset = () => nodes.get(".focusup-block-ghost").style.values.get("--focusup-ghost-offset");
-  assert.equal(ghostOffset(), "106.25px");
-  assert.equal(classes.has("focusup-block-active"), true);
-  assert.doesNotMatch(element.innerHTML, /<button\b|<a\b/i);
-  now += 1_001;
-  interval();
-  assert.deepEqual(numbers(), ["9", "9", "9"]);
-  assert.equal(ghostOffset(), "14.7265625px");
+test("board countdown updates its accessible number, preserves its deadline and redirects at zero", async () => {
+  const state = await setup();
+  let redirects = 0;
+  const options = { id: "test-gate", kicker: "YOUTUBE / BLOCKED", heading: "Take a breath.",
+    message: "This video is blocked.", mode: "focus", onFinish: () => { redirects++; } };
+  state.api.show(options);
+  const number = state.nodes.get(".focusup-block-number");
+  assert.equal(number.textContent, "10");
+  assert.equal(number.attributes["aria-label"], "10 seconds remaining");
+  const progress = () => state.nodes.get(".focusup-block-progress").style.values.get("--focusup-progress");
+  assert.equal(progress(), 1);
+  assert.equal(state.classes.has("focusup-block-active"), true);
+  assert.match(state.element.innerHTML, /Heading back in/);
+  assert.match(state.element.innerHTML, /Let’s go back to what matters\./);
+  assert.doesNotMatch(state.element.innerHTML, /<button\b|<a\b|focusup-block-ghost|focusup-block-redirect|Automatic redirect/i);
+  state.advance(1001);
+  assert.equal(number.textContent, "9");
+  const offset = () => number.style.values.get("--focusup-number-offset");
+  assert.equal(offset(), "-0.15em");
+  assert.equal(progress(), 0.8999);
+  state.api.show(options);
+  assert.equal(progress(), 0.8999, "Refreshing the message must not restart the progress");
+  state.advance(1000);
+  assert.equal(number.textContent, "8");
+  assert.equal(offset(), "0.05em");
+  state.advance(2000);
+  assert.equal(number.textContent, "6");
+  assert.equal(offset(), "0.04em");
+  state.advance(4999);
+  assert.equal(number.textContent, "1");
   assert.equal(redirects, 0);
-  now += 1_000;
-  interval();
-  assert.deepEqual(numbers(), ["8", "8", "8"]);
-  assert.equal(ghostOffset(), "128.4375px");
-  now += 7_000;
-  interval();
-  assert.deepEqual(numbers(), ["1", "1", "1"]);
-  assert.equal(ghostOffset(), "114.5703125px");
-  now += 999;
-  interval();
-  assert.deepEqual(numbers(), ["0", "0", "0"]);
+  state.advance(1000);
+  assert.equal(number.textContent, "0");
   assert.equal(redirects, 1);
-  assert.equal(element.removed, true);
-  assert.equal(classes.has("focusup-block-active"), false);
-  assert.equal(interval, null);
+  assert.equal(state.element.removed, true);
+  assert.equal(state.classes.has("focusup-block-active"), false);
+  assert.equal(progress(), 0);
+  state.advance(1000);
+  assert.equal(redirects, 1);
+});
+
+test("a resumed block starts the bar at its remaining fraction and removal releases it", async () => {
+  const state = await setup();
+  state.api.show({ id: "resumed", until: 104000, heading: "Pause.", mode: "personal" });
+  assert.equal(state.nodes.get(".focusup-block-number").textContent, "4");
+  assert.equal(state.element.style.values.get("--focusup-rings-delay"), "-6000ms");
+  assert.equal(state.nodes.get(".focusup-block-mode").textContent, "Personal Mode");
+  assert.equal(state.nodes.get(".focusup-block-progress").style.values.get("--focusup-progress"), 0.4);
+  state.api.remove("resumed");
+  assert.equal(state.element.removed, true);
+  assert.equal(state.classes.has("focusup-block-active"), false);
 });
 
 test("hidden blocking screens resync immediately with the original token and deadline", async () => {
@@ -98,9 +109,9 @@ test("hidden blocking screens resync immediately with the original token and dea
     const sent = [];
     const nodes = new Map();
     const element = {
-      setAttribute() {}, remove() {},
+      setAttribute() {}, remove() {}, style: { setProperty() {} },
       querySelector(selector) {
-        if (!nodes.has(selector)) nodes.set(selector, { textContent: "" });
+        if (!nodes.has(selector)) nodes.set(selector, { textContent: "", setAttribute() {}, style: { setProperty() {} } });
         return nodes.get(selector);
       },
     };
@@ -129,7 +140,7 @@ test("hidden blocking screens resync immediately with the original token and dea
     vm.runInContext(await readFile(new URL("../src/adapters/block-screen.js", import.meta.url), "utf8"), context);
     context.FocusUpBlockScreen.show({
       id: "gate", kicker: "BLOCKED", heading: "Take a breath.", message: "Paused.",
-      mode: "focus", redirectText: "Heading back in {seconds} seconds",
+      mode: "focus",
     });
     const before = sent.length;
     now += 500;
