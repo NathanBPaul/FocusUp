@@ -1,6 +1,9 @@
 (() => {
   const api = globalThis.FocusUpYouTube;
   const shortsGuard = globalThis.FocusUpShortsGuard;
+  const creators = globalThis.FocusUpYouTubeCreators;
+  const resolver = creators?.create(schedule);
+  const homeFeed = globalThis.FocusUpYouTubeHomeFeed?.create();
   const autoplayRestoreKey = "__focusup_autoplay_restore";
   const sidebarRows = "ytd-guide-entry-renderer, ytd-mini-guide-entry-renderer, ytm-pivot-bar-item-renderer";
   const creatorLinks = [
@@ -19,6 +22,8 @@
   let route = "",
     ready = false,
     loadSequence = 0;
+  let checkingSince = 0;
+  let redirectingFrom = "";
   const classes = {
     hideRelated: "focusup-related",
     hideComments: "focusup-comments",
@@ -26,7 +31,8 @@
   function creatorIds(links) {
     return [...new Set([...links].flatMap(link => {
       try {
-        return [api.channel(link.href)];
+        const id = creators ? creators.identity(link.href) : api.channel(link.href);
+        return id ? [id] : [];
       } catch {
         return [];
       }
@@ -40,12 +46,13 @@
     }
     if (location.pathname === "/watch") {
       const watch = document.querySelector("ytd-watch-flexy");
-      if (watch && watch.getAttribute("video-id") !== new URLSearchParams(location.search).get("v")) {
+      const videoId = watch?.getAttribute("video-id");
+      if (videoId && videoId !== new URLSearchParams(location.search).get("v")) {
         return [];
       }
-      const owner = document.querySelector("ytd-watch-metadata #owner, ytd-watch-metadata ytd-video-owner-renderer, ytm-slim-owner-renderer");
+      const owner = document.querySelector("ytd-watch-metadata #owner, ytd-watch-flexy #owner, ytd-watch-metadata ytd-video-owner-renderer, ytm-slim-owner-renderer, ytm-video-owner-renderer");
       if (!owner) return [];
-      return creatorIds(owner.querySelectorAll("a[href^='/@'], a[href^='/channel/'], " + creatorLinks));
+      return creatorIds(owner.querySelectorAll("a[href]"));
     }
     if (/^\/shorts\//.test(location.pathname)) {
       const short = document.querySelector("ytd-reel-video-renderer[is-active], ytm-reel-video-renderer[is-active]");
@@ -71,18 +78,69 @@
   }
 
   function updateCards() {
-    const filter = config.strictChannels || config.blockedChannels.length;
+    const rules = resolver?.rules(config) || config;
+    const filter = rules.strictChannels || rules.blockedChannels.length;
     const cards = filter ? videoCards : ".focusup-channel-hidden";
     document.querySelectorAll(cards).forEach(card => {
       const ids = filter ? creatorIds(card.querySelectorAll(creatorLinks)) : [];
-      const blocked = ids.some(id => config.blockedChannels.includes(id));
-      const notAllowed = config.strictChannels && !ids.some(id => config.allowedChannels.includes(id));
+      const blocked = ids.some(id => rules.blockedChannels.includes(id));
+      const notAllowed = rules.strictChannels && !ids.some(id => rules.allowedChannels.includes(id));
       card.classList.toggle("focusup-channel-hidden", blocked || notAllowed);
     });
-    document.querySelectorAll("ytd-rich-shelf-renderer, ytd-shelf-renderer").forEach(shelf => {
-      const title = shelf.querySelector("#rich-shelf-header #title, #title")?.textContent.trim();
-      shelf.classList.toggle("focusup-shorts-shelf", config.shorts === "block" && title === "Shorts");
+    updateShortsShelves(filter);
+    updateDuplicateCards(filter);
+  }
+
+  function updateDuplicateCards(channelFilter) {
+    const hidden = new Set(), seen = new Set();
+    if (channelFilter && location.pathname === "/") {
+      const feed = document.querySelector('ytd-browse[page-subtype="home"], ytm-browse-home') || document;
+      feed.querySelectorAll(videoCards).forEach(card => {
+        // A rich item can contain another matching renderer for the same card.
+        if (card.parentElement?.closest(videoCards) || card.closest("[hidden], .focusup-channel-hidden, .focusup-shorts-shelf")) return;
+        let id = "";
+        for (const link of card.querySelectorAll("a[href]")) {
+          try {
+            const url = new URL(link.href, location.origin);
+            if (!["youtube.com", "www.youtube.com", "m.youtube.com"].includes(url.hostname)) continue;
+            if (url.pathname === "/watch") id = url.searchParams.get("v") || "";
+            else id = url.pathname.match(/^\/shorts\/([^/]+)/)?.[1] || "";
+          } catch {}
+          if (id) break;
+        }
+        if (!id) return;
+        if (seen.has(id)) hidden.add(card);
+        else seen.add(id);
+      });
+    }
+    document.querySelectorAll(".focusup-duplicate-hidden").forEach(card => {
+      if (!hidden.has(card)) card.classList.remove("focusup-duplicate-hidden");
     });
+    hidden.forEach(card => card.classList.add("focusup-duplicate-hidden"));
+  }
+
+  function updateShortsShelves(channelFilter) {
+    const shelves = "ytd-rich-section-renderer, ytd-rich-shelf-renderer, ytd-reel-shelf-renderer, ytd-shelf-renderer, grid-shelf-view-model, ytm-reel-shelf-renderer";
+    const hidden = new Set();
+    document.querySelectorAll(
+      "#rich-shelf-header #title, #title, .yt-shelf-header-layout__title, .yt-shelf-header-layout-wiz__title, " +
+      ".ytShelfHeaderLayoutTitle, yt-shelf-header-layout span, yt-section-header-view-model span, h2, [role='heading']"
+    ).forEach(heading => {
+      if (heading.textContent.trim() !== "Shorts") return;
+      const shelf = heading.closest(shelves) || heading.closest("yt-shelf-header-layout, yt-section-header-view-model");
+      if (!shelf) return;
+      const cards = [...shelf.querySelectorAll(videoCards)];
+      const empty = channelFilter && cards.every(card => card.closest(".focusup-channel-hidden"));
+      if (config.shorts !== "allow" || empty) {
+        hidden.add(shelf);
+        const section = shelf.closest("ytd-rich-section-renderer");
+        if (section) hidden.add(section);
+      }
+    });
+    document.querySelectorAll(".focusup-shorts-shelf").forEach(shelf => {
+      if (!hidden.has(shelf)) shelf.classList.remove("focusup-shorts-shelf");
+    });
+    hidden.forEach(shelf => shelf.classList.add("focusup-shorts-shelf"));
   }
 
   function autoplayState(button) {
@@ -113,8 +171,23 @@
     }
   }
 
-  function gate(reason) {
+  function gate(reason, checking = false) {
+    const page = location.pathname + location.search;
+    if (redirectingFrom && redirectingFrom !== page) redirectingFrom = "";
     document.documentElement.classList.toggle("focusup-gated", !!reason);
+    document.documentElement.classList.toggle("focusup-checking", checking);
+    if (redirectingFrom === page) {
+      // The old page can keep updating while Home is loading. Never start a
+      // second countdown (and tab lock) after this page's countdown finished.
+      FocusUpBlockScreen.remove("focusup-gate");
+      document.querySelectorAll("video,audio").forEach(media => { if (!media.paused) media.pause(); });
+      return;
+    }
+    if (checking) {
+      FocusUpBlockScreen.remove("focusup-gate");
+      document.querySelectorAll("video,audio").forEach(media => { if (!media.paused) media.pause(); });
+      return;
+    }
     if (!reason) { FocusUpBlockScreen.remove("focusup-gate"); return; }
     FocusUpBlockScreen.show({
       id: "focusup-gate",
@@ -124,7 +197,10 @@
       mode,
       messageId: "focusup-reason",
       redirectText: "Heading back in {seconds} seconds",
-      onFinish: () => location.replace(location.origin + "/"),
+      onFinish: () => {
+        redirectingFrom = location.pathname + location.search;
+        location.replace(location.origin + "/");
+      },
     });
     document.querySelectorAll("video,audio").forEach(media => { if (!media.paused) media.pause(); });
   }
@@ -136,6 +212,7 @@
     const key = location.pathname + location.search;
     if (key !== route) {
       route = key;
+      checkingSince = 0;
       // The watch renderer's video ID also protects history transitions without YouTube events.
       ready = true;
     }
@@ -143,17 +220,29 @@
       document.documentElement.classList.toggle(cls, config[key]);
     }
     document.documentElement.classList.toggle("focusup-home", config.hideHome && location.pathname === "/");
+    const rules = resolver?.rules(config) || config;
     document.documentElement.classList.toggle("focusup-sidebar", config.hideSidebar);
     updateSidebar();
     updateCards();
-    document.documentElement.classList.toggle("focusup-shorts", config.shorts === "block");
+    homeFeed?.update(config, rules);
+    document.documentElement.classList.toggle("focusup-shorts", config.shorts !== "allow");
     syncAutoplay();
     shortsGuard.apply(config.shorts, mode);
     const channelRulesEnabled = config.strictChannels || config.blockedChannels.length;
     const ids = channelRulesEnabled && (ready || !document.querySelector("ytd-app")) ? identities() : [];
     // The Shorts guard owns the redirect and cooldown. Other playback rules use the gate.
-    const reason = /^\/shorts(?:\/|$)/.test(location.pathname) && config.shorts === "block"
-      ? "" : api.reason(location.pathname, config, ids);
+    const shortsBlocked = /^\/shorts(?:\/|$)/.test(location.pathname) && config.shorts === "block";
+    const reason = shortsBlocked ? "" : api.reason(location.pathname, rules, ids);
+    const channelRestricted = /^\/(?:watch|shorts|embed|live|@[^/]+|channel\/[^/]+)(?:\/|$)/.test(location.pathname);
+    const knownBlocked = ids.some(id => rules.blockedChannels.includes(id));
+    const needsCreator = channelRestricted && channelRulesEnabled && !shortsBlocked && !knownBlocked &&
+      (config.allowVideos || !/^\/(?:watch|shorts|embed|live)(?:\/|$)/.test(location.pathname)) &&
+      (!ready || !ids.length || ((reason || config.blockedChannels.length) && resolver?.pending(config)));
+    if (needsCreator) {
+      checkingSince ||= Date.now();
+      // Pause immediately, but don't start a redirect countdown while metadata loads.
+      if (Date.now() - checkingSince < 6000) { gate("Checking the video's channel", true); return; }
+    } else checkingSince = 0;
     gate(reason);
   }
   function schedule() {
@@ -162,6 +251,9 @@
     }
     queued = true;
     setTimeout(apply, 100);
+  }
+  function prepareCreators() {
+    resolver?.prepare(config);
   }
   async function load() {
     const sequence = ++loadSequence;
@@ -175,7 +267,9 @@
       }
       const nextMode = stored.activeProfileId === "focus" ? "focus" : "personal";
       mode = nextMode;
-      config = api.normalize(stored.youtube?.[mode]);
+      config = api.readStored(stored.youtube?.[mode]);
+      prepareCreators();
+      checkingSince = 0;
       loaded = true;
       schedule();
     } catch {
@@ -185,6 +279,7 @@
   }
   document.addEventListener("yt-navigate-start", () => {
     ready = false;
+    checkingSince = 0;
     schedule();
   });
   document.addEventListener("yt-navigate-finish", () => {
@@ -195,7 +290,7 @@
   document.addEventListener(
     "play",
     () => {
-      if (document.getElementById("focusup-gate")) {
+      if (document.documentElement.classList.contains("focusup-gated")) {
         document.querySelectorAll("video,audio").forEach((m) => m.pause());
       }
     },

@@ -114,10 +114,11 @@
   </summary>
   <div class="details-body">
     <label class="setting-row">
-      <span>Only approved channels<small>Videos stay blocked until an approved creator is identified.</small>
+      <span>Only approved channels<small>Videos stay blocked until an approved creator is identified. When Home is visible and watching is allowed, it shows the five newest regular videos from each approved channel.</small>
       </span>
-      <input type="checkbox" role="switch" name="strictChannels" />
+      <input type="checkbox" role="switch" name="strictChannels" disabled />
   </label>
+  <p id="approved-channels-required" class="hint">Add at least one valid approved channel before turning this on.</p>
   <div class="channel-grid">
     <label class="field-label">Approved channels<textarea name="allowedChannels" rows="4" placeholder="@Veritasium&#10;@3blue1brown" spellcheck="false">
       </textarea>

@@ -11,15 +11,210 @@ html.focusup-comments ytd-watch-flexy #comments,
 html.focusup-comments ytm-watch #comments,
 html.focusup-comments ytd-engagement-panel-section-list-renderer[target-id="engagement-panel-comments-section"],
 html.focusup-comments ytd-reel-player-overlay-renderer #comments-button,
-html.focusup-shorts :is(ytd-reel-shelf-renderer, ytd-rich-shelf-renderer[is-shorts], ytd-reel-item-renderer, yt-shorts-lockup-view-model, ytm-shorts-lockup-view-model, ytm-shorts-lockup-view-model-v2),
-html.focusup-shorts .focusup-shorts-shelf,
+html.focusup-shorts :is(ytd-reel-shelf-renderer, ytm-reel-shelf-renderer, ytd-rich-shelf-renderer[is-shorts], ytd-reel-item-renderer, yt-shorts-lockup-view-model, ytm-shorts-lockup-view-model, ytm-shorts-lockup-view-model-v2),
+.focusup-shorts-shelf,
+html.focusup-shorts ytd-rich-section-renderer:has(.focusup-shorts-shelf),
 .focusup-sidebar-hidden,
+.focusup-duplicate-hidden,
 .focusup-channel-hidden {
   display: none !important;
 }
 
+/* Keep the curated FocusUp feed and hide YouTube's recommendation shelves on Home. */
+html.focusup-curated-home ytd-browse[page-subtype="home"] > :not(#focusup-curated-home),
+html.focusup-curated-home ytm-browse-home > :not(#focusup-curated-home) {
+  display: none !important;
+}
+
+#focusup-curated-home,
+#focusup-curated-home * {
+  box-sizing: border-box;
+}
+
+#focusup-curated-home {
+  --focusup-feed-primary: #0f0f0f;
+  --focusup-feed-secondary: #606060;
+  --focusup-feed-border: #d3d3d3;
+  --focusup-feed-button: transparent;
+  width: 100%;
+  padding: 28px 24px 48px;
+  color: var(--yt-spec-text-primary, var(--focusup-feed-primary));
+  font-family: Roboto, Arial, sans-serif;
+  font-size: 16px !important;
+  line-height: 1.5 !important;
+  visibility: visible !important;
+  opacity: 1 !important;
+}
+
+html[dark] #focusup-curated-home {
+  --focusup-feed-primary: #f1f1f1;
+  --focusup-feed-secondary: #aaaaaa;
+  --focusup-feed-border: #444444;
+  --focusup-feed-button: #212121;
+}
+
+#focusup-curated-home .focusup-feed-status {
+  display: block !important;
+  color: var(--yt-spec-text-secondary, var(--focusup-feed-secondary)) !important;
+  font: 14px/1.5 Roboto, Arial, sans-serif !important;
+  visibility: visible !important;
+  opacity: 1 !important;
+}
+
+#focusup-curated-home .focusup-feed-navigation {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 16px;
+  margin: 16px 0;
+}
+
+#focusup-curated-home .focusup-feed-page,
+#focusup-curated-home .focusup-feed-retry {
+  min-height: 36px;
+  padding: 0 16px;
+  border: 1px solid var(--yt-spec-10-percent-layer, var(--focusup-feed-border));
+  border-radius: 18px;
+  background: var(--yt-spec-badge-chip-background, var(--focusup-feed-button));
+  color: inherit;
+  font: inherit;
+  cursor: pointer;
+}
+
+#focusup-curated-home .focusup-feed-page:disabled {
+  opacity: 0.5;
+  cursor: default;
+}
+
+#focusup-curated-home .focusup-feed-status,
+#focusup-curated-home .focusup-feed-error {
+  margin: 12px 0 !important;
+}
+
+#focusup-curated-home .focusup-feed-groups {
+  display: grid;
+  gap: 32px;
+  margin-top: 24px;
+}
+
+#focusup-curated-home .focusup-feed-channel-group {
+  display: block !important;
+  min-width: 0;
+}
+
+#focusup-curated-home .focusup-feed-channel-heading {
+  display: flex !important;
+  align-items: baseline;
+  gap: 10px;
+  margin: 0 0 12px !important;
+  color: var(--yt-spec-text-primary, var(--focusup-feed-primary)) !important;
+  font: 600 18px/1.4 Roboto, Arial, sans-serif !important;
+  visibility: visible !important;
+  opacity: 1 !important;
+}
+
+#focusup-curated-home .focusup-feed-channel-handle {
+  color: var(--yt-spec-text-secondary, var(--focusup-feed-secondary)) !important;
+  font: 400 13px/1.4 Roboto, Arial, sans-serif !important;
+}
+
+#focusup-curated-home .focusup-feed-grid {
+  display: grid;
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+  gap: 20px 16px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+#focusup-curated-home .focusup-feed-card {
+  min-width: 0;
+}
+
+#focusup-curated-home .focusup-feed-link {
+  display: grid;
+  gap: 8px;
+  color: inherit;
+  text-decoration: none;
+}
+
+#focusup-curated-home .focusup-feed-thumbnail {
+  position: relative;
+  display: block;
+  overflow: hidden;
+  width: 100%;
+  aspect-ratio: 16 / 9;
+  border-radius: 12px;
+  background: var(--yt-spec-10-percent-layer, #eee);
+}
+
+#focusup-curated-home .focusup-feed-thumbnail img {
+  display: block;
+  width: 100%;
+  height: 100%;
+  border-radius: inherit;
+  object-fit: cover;
+}
+
+#focusup-curated-home .focusup-feed-duration {
+  position: absolute;
+  right: 4px;
+  bottom: 4px;
+  padding: 1px 4px;
+  border-radius: 4px;
+  background: rgb(0 0 0 / 82%);
+  color: #fff !important;
+  font: 500 12px/1.5 Roboto, Arial, sans-serif !important;
+}
+
+#focusup-curated-home .focusup-feed-title {
+  display: -webkit-box !important;
+  overflow: hidden;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  color: var(--yt-spec-text-primary, var(--focusup-feed-primary)) !important;
+  font: 600 15px/1.4 Roboto, Arial, sans-serif !important;
+  visibility: visible !important;
+  opacity: 1 !important;
+}
+
+#focusup-curated-home .focusup-feed-meta {
+  display: block !important;
+  overflow: hidden;
+  color: var(--yt-spec-text-secondary, var(--focusup-feed-secondary)) !important;
+  font: 400 12px/1.4 Roboto, Arial, sans-serif !important;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+@media (max-width: 1300px) {
+  #focusup-curated-home .focusup-feed-grid {
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+  }
+}
+
+@media (max-width: 950px) {
+  #focusup-curated-home .focusup-feed-grid {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+}
+
+@media (max-width: 650px) {
+  #focusup-curated-home {
+    padding: 20px 12px 32px;
+  }
+  #focusup-curated-home .focusup-feed-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 18px 10px;
+  }
+}
+
+#focusup-curated-home [hidden] {
+  display: none !important;
+}
+
 /* Only hide mixed shelves or cards when they don't contain a regular video. */
-html.focusup-shorts :is(ytd-rich-shelf-renderer, ytd-shelf-renderer, ytd-rich-item-renderer, yt-lockup-view-model, ytd-video-renderer, ytd-compact-video-renderer):has(
+html.focusup-shorts :is(grid-shelf-view-model, ytd-rich-shelf-renderer, ytd-shelf-renderer, ytd-rich-item-renderer, yt-lockup-view-model, ytd-video-renderer, ytd-compact-video-renderer):has(
   a[href^="/shorts/"], a[href^="https://www.youtube.com/shorts/"], [overlay-style="SHORTS"],
   yt-shorts-lockup-view-model, ytm-shorts-lockup-view-model, ytm-shorts-lockup-view-model-v2
 ):not(:has(a[href^="/watch?"], a[href^="https://www.youtube.com/watch?"])) {
@@ -31,6 +226,20 @@ html.focusup-gated {
 }
 html.focusup-gated video {
   visibility: hidden !important;
+}
+
+html.focusup-checking::after {
+  content: "Checking this video's channel…";
+  position: fixed;
+  bottom: 24px;
+  left: 50%;
+  transform: translateX(-50%);
+  z-index: 2147483647;
+  padding: 12px 20px;
+  border-radius: 8px;
+  background: #f6f3e9;
+  color: #263a2e;
+  font: 14px/1.5 system-ui, sans-serif;
 }
 
 /* YouTube reserves space for its guide even when the guide is hidden. */

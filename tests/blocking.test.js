@@ -31,6 +31,7 @@ let stored = { activeProfileId: "focus" }; // v0.1 migration
 let dynamicRules = [];
 let failRules = false;
 let failStorage = false;
+let ruleUpdateCalls = 0;
 const listeners = {};
 const ignoredEvent = { addListener() {} };
 globalThis.chrome = {
@@ -54,8 +55,14 @@ globalThis.chrome = {
         if (failStorage) {
           throw new Error("Storage failure");
         }
+        const changes = {};
+        for (const [key, value] of Object.entries(values)) {
+          if (JSON.stringify(stored[key]) !== JSON.stringify(value)) {
+            changes[key] = { oldValue: structuredClone(stored[key]), newValue: structuredClone(value) };
+          }
+        }
         Object.assign(stored, structuredClone(values));
-        listeners.change(values, "local");
+        if (Object.keys(changes).length) listeners.change(changes, "local");
       },
     },
     onChanged: { addListener: (fn) => (listeners.change = fn) },
@@ -63,6 +70,7 @@ globalThis.chrome = {
   declarativeNetRequest: {
     getDynamicRules: async () => structuredClone(dynamicRules),
     updateDynamicRules: async ({ addRules }) => {
+      ruleUpdateCalls++;
       if (failRules) {
         throw new Error("DNR failure");
       }
@@ -156,6 +164,7 @@ test("old website exceptions no longer bypass blocked domains", async () => {
     allowedDomains: { focus: ["example.com", "youtube.com", "instagram.com"] },
   };
   dynamicRules = [{ id: 501, priority: 2, action: { type: "allow" } }];
+  listeners.startup();
   const result = await send("get");
   assert.equal(Object.hasOwn(result.settings, "allowedDomains"), false);
   assert.equal(dynamicRules.length, 1);
@@ -204,6 +213,69 @@ test("stored website lists keep valid entries and their order during cleanup", a
   assert.deepEqual(settings.blockedDomains.personal, []);
   assert.equal(Object.hasOwn(settings, "allowedDomains"), false);
   assert.equal(settings.activeProfileId, "focus");
+});
+
+test("invalid saved channel entries do not reset restrictions or break website rule startup", async () => {
+  stored = {
+    activeProfileId: "focus",
+    blockedDomains: { focus: ["example.com"] },
+    youtube: { focus: {
+      shorts: "block", strictChannels: true, hideHome: true,
+      allowedChannels: ["@MustardChannel", "not a handle", "https://www.youtube.com/@MustardLongHaul/videos"],
+      blockedChannels: [null, "@Other"],
+    } },
+  };
+  listeners.startup();
+  const result = await send("get");
+  assert.equal(result.ok, true);
+  assert.equal(result.settings.youtube.focus.shorts, "block");
+  assert.equal(result.settings.youtube.focus.strictChannels, true);
+  assert.equal(result.settings.youtube.focus.hideHome, true);
+  assert.deepEqual(result.settings.youtube.focus.allowedChannels, ["@mustardchannel", "@mustardlonghaul"]);
+  assert.deepEqual(result.settings.youtube.focus.blockedChannels, ["@other"]);
+  assert.deepEqual(dynamicRules[0].condition.requestDomains, ["example.com"]);
+});
+
+test("settings validation reaches the user without a worker error; real sync failures are logged", async () => {
+  stored = {
+    activeProfileId: "focus",
+    blockedDomains: { focus: ["example.com"], personal: [] },
+    youtube: { focus: { shorts: "block" } },
+  };
+  const originalError = console.error;
+  const errors = [];
+  console.error = (...values) => errors.push(values);
+  try {
+    const result = await send("youtube", { profileId: "focus", config: { allowedChannels: ["display name"] } });
+    assert.equal(result.ok, false);
+    assert.match(result.error, /@handle/);
+    assert.deepEqual(errors, []);
+    const emptyAllowlist = await send("youtube", {
+      profileId: "focus",
+      config: { strictChannels: true, allowedChannels: [] },
+    });
+    assert.equal(emptyAllowlist.ok, false);
+    assert.match(emptyAllowlist.error, /at least one valid approved channel/);
+    assert.equal((await send("get")).settings.youtube.focus.strictChannels, false);
+    assert.equal((await send("get")).settings.youtube.focus.shorts, "block");
+    const previousErrors = errors.length;
+    const previousRuleUpdates = ruleUpdateCalls;
+    failRules = true;
+    const youtubeSave = await send("youtube", {
+      profileId: "focus",
+      config: { strictChannels: true, allowedChannels: ["@MustardChannel"] },
+    });
+    assert.equal(youtubeSave.ok, true, "YouTube settings do not depend on website-rule updates");
+    assert.deepEqual((await send("get")).settings.youtube.focus.allowedChannels, ["@mustardchannel"]);
+    assert.equal(ruleUpdateCalls, previousRuleUpdates, "reading or saving YouTube settings does not sync website rules");
+    assert.equal((await send("mode", { profileId: "focus" })).ok, false);
+    assert.equal(ruleUpdateCalls, previousRuleUpdates + 1, "website-rule changes still attempt a rules update");
+    assert.ok(errors.length >= previousErrors + 1, "website-rule failures are logged");
+    assert.ok(errors.some((entry) => /DNR failure/.test(entry[1]?.message || "")));
+  } finally {
+    failRules = false;
+    console.error = originalError;
+  }
 });
 
  test("older Reel limits migrate to ten without losing restrictions", async () => {

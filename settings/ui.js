@@ -1,6 +1,6 @@
 import { requestSettings } from "../src/storage/settings.js";
 
-export function initSettingsPage(platform, readConfig) {
+export function initSettingsPage(platform, readConfig, afterShow = () => {}) {
   const form = document.querySelector("#config");
   const fieldset = form.querySelector("fieldset");
   const profile = document.querySelector("#profile");
@@ -72,6 +72,7 @@ export function initSettingsPage(platform, readConfig) {
     }
     explainMode();
     controls();
+    afterShow(form, settings, profile.value);
     status.dataset.state = "ready";
   }
   async function load(initial = false) {

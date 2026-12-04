@@ -4,6 +4,8 @@ import assert from "node:assert/strict";
 import { testInstagram } from "./instagram-browser.mjs";
 import { testSettings } from "./settings-browser.mjs";
 import { testPopup } from "./popup-browser.mjs";
+import { testReload } from "./reload-browser.mjs";
+import { testYouTubeHome } from "./youtube-home-browser.mjs";
 const root = process.cwd();
 const delay = (ms) => new Promise((r) => setTimeout(r, ms));
 let eventHandler = () => {};
@@ -130,7 +132,13 @@ try {
     return result.settings;
   }
   await testPopup({ call, evaluate, settings, delay, popup, extension });
-  if (!process.argv.includes("--settings-only")) {
+  if (process.argv.includes("--reload-only")) {
+    await testReload({ call, evaluate, delay, workerSession, extension, setEventHandler: handler => { eventHandler = handler; } });
+  }
+  if (process.argv.includes("--home-only")) {
+    await testYouTubeHome({call, evaluate, delay, popup, settings, setEventHandler: handler => { eventHandler = handler; }});
+  }
+  if (!process.argv.includes("--settings-only") && !process.argv.includes("--reload-only") && !process.argv.includes("--home-only")) {
     await settings("mode", { profileId: "focus" });
     await settings("add", { profileId: "focus", domain: "example.com" });
     const rules = await evaluate(workerSession, "chrome.declarativeNetRequest.getDynamicRules()");
@@ -176,7 +184,8 @@ try {
     assert.ok(Number(siteNext[0]) < Number(siteFirst[0]));
     await delay(9000);
     const destination = await evaluate(firstBlocked.sessionId, "location.href");
-    assert.match(destination, /(?:chrome|brave):\/\/newtab\//, destination);
+    // Edge can resolve its new-tab page to its hosted start page.
+    assert.match(destination, /^(?:(?:chrome|brave|edge):\/\/newtab\/|https:\/\/ntp\.msn\.com\/edge\/ntp(?:\?|$))/, destination);
     await settings("mode", { profileId: "personal" });
     assert.deepEqual(
       await evaluate(workerSession, "chrome.declarativeNetRequest.getDynamicRules()"),
@@ -204,13 +213,17 @@ try {
     });
     eventHandler = (msg) => {
       if (msg.method === "Fetch.requestPaused") {
+        const requestPath = new URL(msg.params.request.url).pathname;
+        const channelId = "UC1ZBQ-F-yktYD4m5AzM6pww";
+        const channelFixture = '<link rel="canonical" href="https://www.youtube.com/channel/' + channelId + '"><script>var ytInitialData = ' + JSON.stringify({ metadata: { channelMetadataRenderer: { externalId: channelId, vanityChannelUrl: "https://www.youtube.com/@MustardChannel", ownerUrls: ["https://www.youtube.com/@MustardChannel"] } }, contents: { channelId: "UCi4jNMmIABm_4Vm3Ip1zDJQ" } }) + '</script>';
+        const body = ["/@mustardchannel", "/channel/" + channelId].includes(requestPath) ? channelFixture : fixture;
         call(
           "Fetch.fulfillRequest",
           {
             requestId: msg.params.requestId,
             responseCode: 200,
             responseHeaders: [{ name: "Content-Type", value: "text/html" }],
-            body: Buffer.from(fixture).toString("base64"),
+            body: Buffer.from(body).toString("base64"),
           },
           msg.sessionId,
         ).catch(console.error);
@@ -222,7 +235,6 @@ try {
         patterns: [
           {
             urlPattern: "https://www.youtube.com/*",
-            resourceType: "Document",
             requestStage: "Request",
           },
         ],
@@ -240,6 +252,33 @@ try {
     const visible = id => evaluate(yt, "getComputedStyle(document.getElementById(" + JSON.stringify(id) + ")).display !== 'none'");
     const shortsCooldown = () => evaluate(yt, "!!document.querySelector('#focusup-shorts-cooldown')");
     const countdown = id => evaluate(yt, "(() => { const screen = document.getElementById(" + JSON.stringify(id) + "); if (!screen) return null; return [screen.querySelector('.focusup-block-number').textContent, screen.querySelector('.focusup-block-number').getAttribute('aria-label').split(' ')[0]]; })()");
+    // Empty shelves retain their headings after channel filtering hides their cards.
+    await evaluate(yt, `document.querySelector('#home-grid').insertAdjacentHTML('beforeend',
+      '<ytd-rich-section-renderer id="short-section"><grid-shelf-view-model id="empty-short-shelf"><h2>Shorts</h2></grid-shelf-view-model></ytd-rich-section-renderer>' +
+      '<ytd-rich-section-renderer id="modern-short-section"><yt-shelf-header-layout><span class="yt-shelf-header-layout-wiz__title">Shorts</span></yt-shelf-header-layout></ytd-rich-section-renderer>' +
+      '<grid-shelf-view-model id="short-shelf"><span role="heading">Short videos</span><yt-shorts-lockup-view-model><a href="/shorts/example">Short</a></yt-shorts-lockup-view-model></grid-shelf-view-model>' +
+      '<grid-shelf-view-model id="mixed-shelf"><a href="/shorts/example">Short</a><a href="/watch?v=regular">Regular video</a></grid-shelf-view-model>' +
+      '<grid-shelf-view-model id="regular-shelf"><span role="heading">Videos</span><a href="/watch?v=regular">Regular video</a></grid-shelf-view-model>')`);
+    await config({ shorts: "block", strictChannels: true, allowedChannels: ["@study"] });
+    for (const id of ["empty-short-shelf", "short-section", "short-shelf", "modern-short-section"]) {
+      assert.equal(await visible(id), false, id + " is hidden with its heading");
+    }
+    for (const id of ["mixed-shelf", "regular-shelf"]) {
+      assert.equal(await visible(id), true, id + " stays available");
+    }
+    await config({ shorts: "allow" });
+    for (const id of ["empty-short-shelf", "short-section", "short-shelf", "modern-short-section"]) {
+      assert.equal(await visible(id), true, id + " returns when Shorts are allowed");
+    }
+    await config({ shorts: "first" });
+    for (const id of ["empty-short-shelf", "short-section", "short-shelf", "modern-short-section"]) {
+      assert.equal(await visible(id), false, id + " is hidden in single-Short mode too");
+    }
+    assert.equal(await visible("video-card"), true);
+    await config({ shorts: "allow", strictChannels: true, allowedChannels: ["@study"] });
+    assert.equal(await visible("modern-short-section"), false, "channel filtering removes an empty Shorts banner");
+    await config({ shorts: "allow" });
+    assert.equal(await visible("modern-short-section"), true, "empty banner cleanup is reversible");
     await config({ hideSidebar: true });
     assert.equal(await visible("guide"), false);
     assert.equal(await visible("mini-guide"), false);
@@ -288,6 +327,36 @@ try {
     assert.equal(await evaluate(yt, "document.querySelector('#autoplay [aria-checked]').getAttribute('aria-checked')"), "false");
     await config({});
     await config({ strictChannels: true, allowedChannels: ["@study"] });
+    assert.equal(await reason(), "");
+    await evaluate(yt, "document.querySelector('ytd-watch-flexy').removeAttribute('video-id'); document.querySelector('#owner a').href='/@study/videos'");
+    await delay(700);
+    assert.equal(await reason(), "", "missing optional video ID and channel tab URL do not reject an approved creator");
+    await evaluate(yt, "document.querySelector('#owner a').href='https://www.youtube.com/channel/UC1ZBQ-F-yktYD4m5AzM6pww'");
+    await config({ strictChannels: true, allowedChannels: ["@mustardchannel"] });
+    assert.equal(await reason(), "", "approved handle resolves to its channel ID");
+    await config({ strictChannels: true, allowedChannels: ["@mustardchannel"], blockedChannels: ["UC1ZBQ-F-yktYD4m5AzM6pww"] });
+    assert.match(await reason(), /channel is blocked/, "blocked ID wins over approved handle");
+    await evaluate(yt, "document.querySelector('#owner a').href='/@mustardchannel'");
+    await config({ strictChannels: true, allowedChannels: ["UC1ZBQ-F-yktYD4m5AzM6pww"] });
+    assert.equal(await reason(), "", "approved ID resolves to its handle");
+    await evaluate(yt, "document.querySelector('#owner a').href='/channel/UCi4jNMmIABm_4Vm3Ip1zDJQ'");
+    await delay(700);
+    assert.match(await reason(), /allowed channels/, "recommended channel metadata is not treated as an alias");
+    await evaluate(yt, "document.querySelector('#owner').innerHTML=''");
+    await config({ strictChannels: true, allowedChannels: ["@study"] });
+    assert.equal(await reason(), "", "no blocking countdown while the creator loads");
+    assert.equal(await evaluate(yt, "document.documentElement.classList.contains('focusup-checking')"), true);
+    await evaluate(yt, "document.querySelector('#owner').innerHTML='<ytd-channel-name><a href=\"/@study\">Study</a></ytd-channel-name>'");
+    await delay(700);
+    assert.equal(await reason(), "", "late approved creator clears the loading guard");
+    assert.equal(await evaluate(yt, "document.documentElement.classList.contains('focusup-checking')"), false);
+    await evaluate(yt, "document.querySelector('ytd-watch-flexy').setAttribute('video-id','stale')");
+    await delay(700);
+    assert.equal(await evaluate(yt, "document.documentElement.classList.contains('focusup-checking')"), true, "stale video owner does not authorize a new video");
+    await delay(6500);
+    assert.match(await reason(), /identified/, "unknown creators stay blocked after the loading window");
+    await evaluate(yt, "document.querySelector('ytd-watch-flexy').setAttribute('video-id','one')");
+    await delay(700);
     assert.equal(await reason(), "");
     await config({ strictChannels: true, allowedChannels: ["@other"] });
     assert.match(await reason(), /allowed channels/);
@@ -419,6 +488,44 @@ try {
     console.log(
       "PASS: browser loaded extension; popup initialized; real DNR redirects root/subdomain; explanation rendered; mode isolation and removal verified.",
     );
+
+    if (process.argv.includes("--channels-live")) {
+      const { targetId } = await call("Target.createTarget", { url: "about:blank" });
+      const { sessionId: liveChannels } = await call("Target.attachToTarget", { targetId, flatten: true });
+      await config({ strictChannels: true, allowedChannels: ["@mustardchannel", "@mustardlonghaul"] });
+      for (const handle of ["MustardChannel", "MustardLongHaul"]) {
+        await call("Page.navigate", { url: "https://www.youtube.com/@" + handle + "/videos" }, liveChannels);
+        await delay(6000);
+        const page = await evaluate(liveChannels, `({
+          url: location.href,
+          reason: document.querySelector('#focusup-reason')?.textContent || '',
+          video: [...document.querySelectorAll('a[href*="/watch?"]')].map(a => a.href)[0],
+          title: document.title
+        })`);
+        assert.equal(page.reason, "", JSON.stringify(page));
+        assert.ok(page.video, "Live channel video available: " + JSON.stringify(page));
+        await call("Page.navigate", { url: page.video }, liveChannels);
+        await delay(6000);
+        const watch = await evaluate(liveChannels, `({
+          url: location.href,
+          reason: document.querySelector('#focusup-reason')?.textContent || '',
+          checking: document.documentElement.classList.contains('focusup-checking'),
+          owner: document.querySelector('ytd-watch-metadata #owner a, ytd-watch-flexy #owner a')?.href,
+          title: document.title
+        })`);
+        assert.equal(watch.reason, "", JSON.stringify(watch));
+        assert.equal(watch.checking, false, JSON.stringify(watch));
+        assert.ok(watch.owner, "Live video creator identified: " + JSON.stringify(watch));
+        await config({ strictChannels: true, allowedChannels: ["@mustardchannel", "@mustardlonghaul"], blockedChannels: ["@" + handle.toLowerCase()] });
+        assert.match(await evaluate(liveChannels, "document.querySelector('#focusup-reason')?.textContent || ''"), /channel is blocked/);
+        await settings("mode", { profileId: "personal" });
+        await delay(700);
+        assert.equal(await evaluate(liveChannels, "document.querySelector('#focusup-reason')?.textContent || ''"), "");
+        await settings("mode", { profileId: "focus" });
+        await config({ strictChannels: true, allowedChannels: ["@mustardchannel", "@mustardlonghaul"] });
+        console.log("PASS: live " + handle + " channel and video access, blocked-channel precedence and mode switching.");
+      }
+    }
 
     if (process.argv.includes("--live")) {
       const { targetId: homeId } = await call("Target.createTarget", { url: "https://www.youtube.com/" });
@@ -568,7 +675,7 @@ try {
       });
     }
   }
-  if (!process.argv.includes("--youtube-only")) {
+  if (!process.argv.includes("--youtube-only") && !process.argv.includes("--reload-only") && !process.argv.includes("--home-only")) {
     await testSettings({
       call,
       evaluate,

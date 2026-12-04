@@ -3,9 +3,16 @@ import { buildDynamicRules, normalizeDomain, MAX_DOMAINS } from "./core/rules.js
 import { getSettings } from "./storage/settings.js";
 import { handleCountdownMessage } from "./block-tab.js";
 let pending = Promise.resolve();
+function validationError(message) {
+  const error = new Error(message);
+  error.name = "FocusUpValidationError";
+  return error;
+}
 function enqueue(task) {
   const result = pending.then(task);
-  pending = result.catch((error) => console.error("FocusUp rule sync failed:", error));
+  pending = result.catch((error) => {
+    if (error.name !== "FocusUpValidationError") console.error("FocusUp rule sync failed:", error);
+  });
   return result;
 }
 export async function syncRules(settings) {
@@ -22,47 +29,55 @@ export async function syncRules(settings) {
 async function handleSettings(message) {
   const previous = await getSettings();
   const next = structuredClone(previous);
+  // Input errors go back to the settings form; they are not worker failures.
+  function validate(check) {
+    try { return check(); } catch (error) {
+      error.name = "FocusUpValidationError";
+      throw error;
+    }
+  }
   function requireMode() {
     if (!isProfileId(message.profileId)) {
-      throw new Error("Choose Focus Mode or Personal Mode.");
+      throw validationError("Choose Focus Mode or Personal Mode.");
     }
   }
   if (message.action === "instagram") {
     requireMode();
-    next.instagram[message.profileId] = globalThis.FocusUpInstagram.normalize(message.config);
+    next.instagram[message.profileId] = validate(() => globalThis.FocusUpInstagram.normalize(message.config));
   } else if (message.action === "youtube") {
     requireMode();
-    next.youtube[message.profileId] = globalThis.FocusUpYouTube.normalize(message.config);
+    next.youtube[message.profileId] = validate(() => globalThis.FocusUpYouTube.normalize(message.config));
   } else if (message.action === "mode") {
     if (!isProfileId(message.profileId)) {
-      throw new Error("Unknown mode.");
+      throw validationError("Unknown mode.");
     }
     next.activeProfileId = message.profileId;
   } else if (["add", "remove"].includes(message.action)) {
     requireMode();
-    const domain = normalizeDomain(message.domain);
+    const domain = validate(() => normalizeDomain(message.domain));
     const list = next.blockedDomains[message.profileId];
     if (message.action === "add") {
       if (list.includes(domain)) {
-        throw new Error("This domain is already in this mode's list.");
+        throw validationError("This domain is already in this mode's list.");
       }
       if (list.length >= MAX_DOMAINS) {
-        throw new Error(`Each mode supports up to ${MAX_DOMAINS} domains.`);
+        throw validationError(`Each mode supports up to ${MAX_DOMAINS} domains.`);
       }
       list.push(domain);
     } else {
       next.blockedDomains[message.profileId] = list.filter((item) => item !== domain);
     }
   } else if (message.action !== "get") {
-    throw new Error("Unknown settings action.");
+    throw validationError("Unknown settings action.");
   }
-  await syncRules(next);
+  const updatesWebsiteRules = ["mode", "add", "remove"].includes(message.action);
+  if (updatesWebsiteRules) await syncRules(next);
   try {
     if (message.action !== "get") {
       await chrome.storage.local.set(next);
     }
   } catch (error) {
-    await syncRules(previous);
+    if (updatesWebsiteRules) await syncRules(previous);
     throw error;
   }
   return next;

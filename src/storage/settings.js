@@ -26,11 +26,7 @@ export async function getSettings() {
   }
   const youtube = {};
   for (const id of ["focus", "personal"]) {
-    try {
-      youtube[id] = globalThis.FocusUpYouTube.normalize(stored.youtube?.[id]);
-    } catch {
-      youtube[id] = globalThis.FocusUpYouTube.defaults();
-    }
+    youtube[id] = globalThis.FocusUpYouTube.readStored(stored.youtube?.[id]);
   }
   const instagram = {};
   for (const id of ["focus", "personal"]) {

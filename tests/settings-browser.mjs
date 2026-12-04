@@ -18,6 +18,8 @@ export async function testSettings({ call, evaluate, settings, delay, extension,
   await waitFor(ui, "document.querySelector('fieldset')?.disabled", false);
   assert.equal(await evaluate(ui, "!!document.querySelector('[name=allowSearch]')"), false);
   assert.equal(await evaluate(ui, "!!document.querySelector('[name=hideComments]')"), true);
+  assert.equal(await evaluate(ui, "document.querySelector('[name=strictChannels]').disabled"), true);
+  assert.equal(await evaluate(ui, "document.querySelector('#approved-channels-required').hidden"), false);
   assert.equal(await evaluate(ui, "document.querySelector('[name=hideRelated]').parentElement.textContent.includes('automatically')"), true);
   assert.equal(await evaluate(ui, "document.querySelector('[name=hideHome]').parentElement.textContent.includes('topic suggestions')"), true);
   assert.equal(await evaluate(ui, "document.querySelector('[name=hideSidebar]').parentElement.textContent.includes('entire sidebar')"), true);
@@ -47,9 +49,13 @@ export async function testSettings({ call, evaluate, settings, delay, extension,
   await evaluate(ui, "document.querySelector('[name=edit-mode][value=focus]').click();document.querySelector('#channel-rules').open=true;document.querySelector('[name=allowedChannels]').value='Invalid Name';document.querySelector('#save').click()");
   await waitFor(ui, "document.querySelector('#status').dataset.state", "error");
   assert.equal(await evaluate(ui, "document.querySelector('#channel-rules').open"), true);
-  await evaluate(ui, "document.querySelector('[name=allowedChannels]').value='@Study';document.querySelector('[name=strictChannels]').click();document.querySelector('#save').click()");
+  await evaluate(ui, "document.querySelector('[name=allowedChannels]').value='@Study';document.querySelector('[name=allowedChannels]').dispatchEvent(new Event('input',{bubbles:true}));document.querySelector('[name=strictChannels]').click();document.querySelector('#save').click()");
   await waitFor(ui, "document.querySelector('#status').textContent", "Your YouTube settings have been saved.");
   assert.deepEqual((await settings("get")).youtube.focus.allowedChannels, ["@study"]);
+  assert.equal((await settings("get")).youtube.focus.strictChannels, true);
+  await evaluate(ui, "document.querySelector('[name=allowedChannels]').value='';document.querySelector('[name=allowedChannels]').dispatchEvent(new Event('input',{bubbles:true}))");
+  assert.equal(await evaluate(ui, "document.querySelector('[name=strictChannels]').disabled"), true);
+  assert.equal(await evaluate(ui, "document.querySelector('[name=strictChannels]').checked"), false);
   const beforeTabs = (await call("Target.getTargets")).targetInfos.filter((target) => target.type === "page").length;
   for (const [file, heading] of [["instagram.html", "Instagram settings"], ["youtube.html", "YouTube settings"]]) {
     assert.equal(await evaluate(ui, "document.querySelectorAll('.page-nav a').length"), 2);

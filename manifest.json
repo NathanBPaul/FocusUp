@@ -70,8 +70,11 @@
       ],
       "js": [
         "src/core/youtube.js",
+        "src/core/youtube-feed.js",
+        "src/adapters/youtube-creators.js",
         "src/adapters/block-screen.js",
         "src/adapters/youtube-scroll-guard.js",
+        "src/adapters/youtube-home-feed.js",
         "src/adapters/youtube.js"
       ],
       "matches": [

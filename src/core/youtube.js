@@ -21,6 +21,8 @@
         throw new Error("Use a YouTube channel URL.");
       }
       path = url.pathname;
+      // A copied channel link can point to its Videos or another channel tab.
+      path = path.replace(/\/(?:featured|videos|shorts|streams|playlists|community|about|podcasts|releases)\/?$/, "");
     }
     path = decodeURIComponent(path).replace(/^\//, "").replace(/\/$/, "");
     if (/^channel\/UC[\w-]{22}$/.test(path)) {
@@ -50,7 +52,25 @@
         throw new Error("Use at most 200 channels per list.");
       }
     }
+    if (next.strictChannels && !next.allowedChannels.length) {
+      throw new Error("Add at least one valid approved channel before turning this on.");
+    }
     return next;
+  }
+  function readStored(raw) {
+    const source = raw && typeof raw === "object" && !Array.isArray(raw) ? raw : {};
+    const cleaned = { ...source };
+    for (const key of ["allowedChannels", "blockedChannels"]) {
+      const ids = new Set();
+      for (const value of Array.isArray(source[key]) ? source[key] : []) {
+        try { ids.add(channel(value)); } catch { /* Keep the other saved entries. */ }
+      }
+      cleaned[key] = [...ids].slice(0, 200);
+    }
+    // An old or malformed saved allowlist must never leave strict mode enabled
+    // with no channels the person can actually approve.
+    if (cleaned.strictChannels && !cleaned.allowedChannels.length) cleaned.strictChannels = false;
+    return normalize(cleaned);
   }
   function hideSidebarLink(href, config) {
     let path;
@@ -88,5 +108,5 @@
     }
     return "";
   }
-  globalThis.FocusUpYouTube = Object.freeze({ defaults, normalize, channel, reason, hideSidebarLink });
+  globalThis.FocusUpYouTube = Object.freeze({ defaults, normalize, readStored, channel, reason, hideSidebarLink });
 })();
