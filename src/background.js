@@ -1,5 +1,5 @@
 import { isProfileId } from "./core/profiles.js";
-import { buildDynamicRules, normalizeDomain, MAX_DOMAINS } from "./core/rules.js";
+import { blockedPageUrl, buildDynamicRules, findBlockedDomain, normalizeDomain, MAX_DOMAINS } from "./core/rules.js";
 import { getSettings } from "./storage/settings.js";
 import { handleCountdownMessage } from "./block-tab.js";
 let pending = Promise.resolve();
@@ -26,6 +26,34 @@ export async function syncRules(settings) {
     ),
   });
 }
+
+async function enforceVisibleWebsiteBlock(settings, expectedTabId) {
+  const { activeProfileId, blockedDomains } = settings;
+  const domains = blockedDomains[activeProfileId];
+  if (!domains.length) return;
+
+  const [tab] = await chrome.tabs.query({ active: true, lastFocusedWindow: true });
+  if (!Number.isInteger(tab?.id) || (expectedTabId !== undefined && expectedTabId !== tab.id)) return;
+  // Wait for navigation to settle if the user is leaving this page.
+  if (tab.pendingUrl && tab.pendingUrl !== tab.url) return;
+  const domain = findBlockedDomain(tab.url, domains);
+  if (domain) {
+    await chrome.tabs.update(tab.id, {
+      url: blockedPageUrl(chrome.runtime.getURL(""), activeProfileId, domain),
+    });
+  }
+}
+
+async function reconcileWebsiteBlocks() {
+  const settings = await getSettings();
+  await syncRules(settings);
+  await enforceVisibleWebsiteBlock(settings);
+}
+
+function checkVisibleTab(tabId) {
+  enqueue(async () => enforceVisibleWebsiteBlock(await getSettings(), tabId));
+}
+
 async function handleSettings(message) {
   const previous = await getSettings();
   const next = structuredClone(previous);
@@ -95,14 +123,22 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
   );
   return true;
 });
-chrome.runtime.onInstalled.addListener(() => enqueue(async () => syncRules(await getSettings())));
-chrome.runtime.onStartup.addListener(() => enqueue(async () => syncRules(await getSettings())));
+chrome.runtime.onInstalled.addListener(() => enqueue(reconcileWebsiteBlocks));
+chrome.runtime.onStartup.addListener(() => enqueue(reconcileWebsiteBlocks));
 chrome.storage.onChanged.addListener((changes, area) => {
   if (
     area === "local" &&
     (changes.activeProfileId || changes.blockedDomains)
   ) {
-    enqueue(async () => syncRules(await getSettings()));
+    enqueue(reconcileWebsiteBlocks);
   }
 });
-enqueue(async () => syncRules(await getSettings()));
+// Restored pages and responses served by a site's worker can skip network rules.
+chrome.tabs.onActivated.addListener(({ tabId }) => checkVisibleTab(tabId));
+chrome.tabs.onUpdated.addListener((tabId, change, tab) => {
+  if (tab?.active && (change.url || change.status === "complete")) checkVisibleTab(tabId);
+});
+chrome.windows.onFocusChanged.addListener(windowId => {
+  if (windowId !== chrome.windows.WINDOW_ID_NONE) checkVisibleTab();
+});
+enqueue(reconcileWebsiteBlocks);

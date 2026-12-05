@@ -6,6 +6,7 @@ import { testSettings } from "./settings-browser.mjs";
 import { testPopup } from "./popup-browser.mjs";
 import { testReload } from "./reload-browser.mjs";
 import { testYouTubeHome } from "./youtube-home-browser.mjs";
+import { testWebsiteBlocking } from "./website-blocking-browser.mjs";
 const root = process.cwd();
 const delay = (ms) => new Promise((r) => setTimeout(r, ms));
 let eventHandler = () => {};
@@ -132,13 +133,17 @@ try {
     return result.settings;
   }
   await testPopup({ call, evaluate, settings, delay, popup, extension });
+  const websiteOnly = process.argv.includes("--website-only");
+  if (websiteOnly) {
+    await testWebsiteBlocking({ call, evaluate, settings, delay, extension, popup });
+  }
   if (process.argv.includes("--reload-only")) {
     await testReload({ call, evaluate, delay, workerSession, extension, setEventHandler: handler => { eventHandler = handler; } });
   }
   if (process.argv.includes("--home-only")) {
     await testYouTubeHome({call, evaluate, delay, popup, settings, setEventHandler: handler => { eventHandler = handler; }});
   }
-  if (!process.argv.includes("--settings-only") && !process.argv.includes("--reload-only") && !process.argv.includes("--home-only")) {
+  if (!websiteOnly && !process.argv.includes("--settings-only") && !process.argv.includes("--reload-only") && !process.argv.includes("--home-only")) {
     await settings("mode", { profileId: "focus" });
     await settings("add", { profileId: "focus", domain: "example.com" });
     const rules = await evaluate(workerSession, "chrome.declarativeNetRequest.getDynamicRules()");
@@ -675,7 +680,7 @@ try {
       });
     }
   }
-  if (!process.argv.includes("--youtube-only") && !process.argv.includes("--reload-only") && !process.argv.includes("--home-only")) {
+  if (!websiteOnly && !process.argv.includes("--youtube-only") && !process.argv.includes("--reload-only") && !process.argv.includes("--home-only")) {
     await testSettings({
       call,
       evaluate,

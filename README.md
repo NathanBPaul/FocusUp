@@ -30,7 +30,9 @@ Manual browser checks:
 6. Close and reopen the popup, reload the extension, then restart Chrome; the mode and lists should remain.
 7. Check that unrelated domains remain accessible and the extension has no service-worker errors.
 
-Rules affect subsequent top-level navigations, including reloads. Already loaded pages are not forcibly closed. Embedded resources are not filtered. A blocked page records the mode/domain responsible at navigation time; after changing settings, visit the website again. Each mode supports up to 500 domains.
+Rules affect top-level visits, including reloads. FocusUp also checks the visible tab when you change website blocks, switch modes or open or return to a page the browser serves without a network request. If the website is blocked, the tab shows the same countdown. Embedded resources are not filtered. Each mode supports up to 500 domains.
+
+Run `node tests/browser-smoke.mjs --website-only` to check reopening a site whose own worker serves its pages, switching modes on it, and adding it to the blocklist while it is open.
 
 Future work: rebuild presets, then consider focus sessions, commitments, and private analytics.
 

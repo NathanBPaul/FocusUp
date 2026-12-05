@@ -23,6 +23,23 @@ export function normalizeDomain(value) {
   }
   return domain;
 }
+
+export function findBlockedDomain(url, domains) {
+  let address;
+  try {
+    address = new URL(url);
+  } catch {
+    return undefined;
+  }
+  if (address.protocol !== "http:" && address.protocol !== "https:") return undefined;
+  const hostname = address.hostname.replace(/\.$/, "");
+  return domains.find(domain => hostname === domain || hostname.endsWith(`.${domain}`));
+}
+
+export function blockedPageUrl(extensionUrl, profileId, domain) {
+  return `${extensionUrl}blocked/blocked.html?mode=${profileId}&domain=${encodeURIComponent(domain)}`;
+}
+
 export function buildDynamicRules(domains, profileId, extensionUrl) {
   return domains.map((domain, index) => ({
     id: index + 1,
@@ -30,7 +47,7 @@ export function buildDynamicRules(domains, profileId, extensionUrl) {
     action: {
       type: "redirect",
       redirect: {
-        url: `${extensionUrl}blocked/blocked.html?mode=${profileId}&domain=${encodeURIComponent(domain)}`,
+        url: blockedPageUrl(extensionUrl, profileId, domain),
       },
     },
     condition: { requestDomains: [domain], resourceTypes: ["main_frame"] },

@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { normalizeDomain, buildDynamicRules } from "../src/core/rules.js";
+import { normalizeDomain, buildDynamicRules, findBlockedDomain } from "../src/core/rules.js";
 test("normalize URLs, case, trailing dots and internationalized domains", () => {
   assert.equal(normalizeDomain(" HTTPS://Example.COM./path?q=1 "), "example.com");
   assert.equal(normalizeDomain("news.example.com/path"), "news.example.com");
@@ -27,19 +27,36 @@ test("domain redirect rules target top-level visits to the selected website", ()
   assert.match(generated[0].action.redirect.url, /mode=focus&domain=example.com$/);
 });
 
+test("visible-tab fallback matches only HTTP(S) domains and their subdomains", () => {
+  const domains = ["example.com", "news.example.org"];
+  assert.equal(findBlockedDomain("https://www.example.com./watch", domains), "example.com");
+  assert.equal(findBlockedDomain("http://news.example.org:8080/", domains), "news.example.org");
+  for (const url of ["https://fakeexample.com", "https://example.com.net", "https://example.org", "ftp://example.com", "about:blank", undefined]) {
+    assert.equal(findBlockedDomain(url, domains), undefined);
+  }
+});
+
 let stored = { activeProfileId: "focus" }; // v0.1 migration
 let dynamicRules = [];
 let failRules = false;
 let failStorage = false;
 let ruleUpdateCalls = 0;
+let visibleTab;
+const tabUpdates = [];
 const listeners = {};
 const ignoredEvent = { addListener() {} };
 globalThis.chrome = {
   tabs: {
-    onActivated: ignoredEvent, onCreated: ignoredEvent, onAttached: ignoredEvent,
-    onRemoved: ignoredEvent, onUpdated: ignoredEvent,
+    onActivated: { addListener: (fn) => (listeners.tabActivated = fn) },
+    onCreated: ignoredEvent, onAttached: ignoredEvent,
+    onRemoved: ignoredEvent, onUpdated: { addListener: (fn) => (listeners.tabUpdated = fn) },
+    query: async () => visibleTab ? [visibleTab] : [],
+    update: async (id, options) => tabUpdates.push({ id, ...options }),
   },
-  windows: { onFocusChanged: ignoredEvent },
+  windows: {
+    WINDOW_ID_NONE: -1,
+    onFocusChanged: { addListener: (fn) => (listeners.windowFocused = fn) },
+  },
   runtime: {
     id: "test",
     getURL: (path) => "chrome-extension://test/" + path,
@@ -83,6 +100,37 @@ const send = (action, values = {}) =>
   new Promise((resolve) =>
     listeners.message({ type: "focusup-settings", action, ...values }, { id: "test" }, resolve),
   );
+
+test("visible-tab fallback waits for navigation away and checks the current tab and mode", async () => {
+  const profileId = "personal";
+  const domain = "blocked.example";
+  await send("add", { profileId, domain });
+  await send("mode", { profileId });
+  const blockedTab = { id: 3, active: true, url: `https://${domain}/` };
+  try {
+    visibleTab = { ...blockedTab, pendingUrl: "https://allowed.example/" };
+    listeners.tabUpdated(3, { url: blockedTab.url }, blockedTab);
+    await send("get");
+    assert.deepEqual(tabUpdates, []);
+
+    visibleTab = { ...blockedTab, id: 4 };
+    listeners.tabUpdated(3, { status: "complete" }, blockedTab);
+    await send("get");
+    assert.deepEqual(tabUpdates, []);
+
+    visibleTab = blockedTab;
+    listeners.tabUpdated(3, { status: "complete" }, blockedTab);
+    await send("get");
+    assert.deepEqual(tabUpdates, [{
+      id: 3,
+      url: `chrome-extension://test/blocked/blocked.html?mode=personal&domain=${domain}`,
+    }]);
+  } finally {
+    visibleTab = undefined;
+    await send("remove", { profileId, domain });
+    await send("mode", { profileId: "focus" });
+  }
+});
 test("worker migrates settings, isolates profiles, persists, reconciles, and handles failures", async () => {
   let result = await send("get");
   assert.equal(result.settings.activeProfileId, "focus");
@@ -283,4 +331,169 @@ test("settings validation reaches the user without a worker error; real sync fai
   const result = await send("get");
   assert.deepEqual(result.settings.instagram.focus, { reels: "limit", reelLimit: 10, blockExplore: true, hideFeed: true });
   assert.equal((await send("instagram", { profileId: "focus", config: { reels: "limit", reelLimit: 11 } })).ok, false);
+});
+
+const auditDomain = "selected.example";
+const auditTab = { id: 20, active: true, url: `https://${auditDomain}/watch` };
+const auditRedirect = { id: 20, url: `chrome-extension://test/blocked/blocked.html?mode=personal&domain=${auditDomain}` };
+
+async function resetWebsiteState({ activeProfileId = "personal", focus = [], personal = [] } = {}) {
+  visibleTab = undefined;
+  stored = { activeProfileId, blockedDomains: { focus, personal } };
+  listeners.startup();
+  await send("get");
+  tabUpdates.length = 0;
+}
+
+const tabScenarios = [
+  ["same-URL reload finishing", { status: "complete" }, auditTab, auditTab, true],
+  ["in-page history navigation changing the URL", { url: auditTab.url }, auditTab, auditTab, true],
+  ["a loading notification with no URL change", { status: "loading" }, auditTab, auditTab, false],
+  ["a title-only update", { title: "Page title" }, auditTab, auditTab, false],
+  ["a completed update for a background tab", { status: "complete" }, { ...auditTab, active: false }, auditTab, false],
+  ["the browser reports a different active tab by the time the check runs", { status: "complete" }, auditTab, { ...auditTab, id: 21 }, false],
+  ["a pending navigation away from the blocked site", { url: auditTab.url }, auditTab, { ...auditTab, pendingUrl: "https://available.example/" }, false],
+  ["the reload's pending URL equals the committed blocked URL", { status: "complete" }, auditTab, { ...auditTab, pendingUrl: auditTab.url }, true],
+  ["the tab closes before the check runs", { status: "complete" }, auditTab, undefined, false],
+  ["a stale blocked URL event after the tab has navigated to an allowed site", { url: auditTab.url }, auditTab, { ...auditTab, url: "https://available.example/" }, false],
+  ["the countdown page's own completed navigation", { status: "complete" }, auditTab, { ...auditTab, url: auditRedirect.url }, false],
+  ["a tab without readable URL access", { status: "complete" }, auditTab, { id: auditTab.id, active: true }, false],
+];
+
+for (const [name, change, eventTab, currentTab, redirects] of tabScenarios) {
+  test(`website enforcement handles ${name}`, async () => {
+    await resetWebsiteState({ personal: [auditDomain] });
+    visibleTab = currentTab;
+    listeners.tabUpdated(auditTab.id, change, eventTab);
+    await send("get");
+    assert.deepEqual(tabUpdates, redirects ? [auditRedirect] : []);
+  });
+}
+
+test("website enforcement checks a previously open tab when selected", async () => {
+  await resetWebsiteState({ personal: [auditDomain] });
+  visibleTab = auditTab;
+  listeners.tabActivated({ tabId: auditTab.id });
+  await send("get");
+  assert.deepEqual(tabUpdates, [auditRedirect]);
+});
+
+test("website enforcement checks the visible tab when its window becomes focused", async () => {
+  await resetWebsiteState({ personal: [auditDomain] });
+  visibleTab = auditTab;
+  listeners.windowFocused(4);
+  await send("get");
+  assert.deepEqual(tabUpdates, [auditRedirect]);
+});
+
+test("website enforcement does not redirect when browser focus moves away", async () => {
+  await resetWebsiteState({ personal: [auditDomain] });
+  visibleTab = auditTab;
+  listeners.windowFocused(chrome.windows.WINDOW_ID_NONE);
+  await send("get");
+  assert.deepEqual(tabUpdates, []);
+});
+
+test("a website blocked only in the inactive mode stays available", async () => {
+  await resetWebsiteState({ focus: [auditDomain] });
+  visibleTab = auditTab;
+  listeners.tabActivated({ tabId: auditTab.id });
+  await send("get");
+  assert.deepEqual(dynamicRules, []);
+  assert.deepEqual(tabUpdates, []);
+});
+
+test("adding an open site's domain to the inactive list leaves that tab alone", async () => {
+  await resetWebsiteState();
+  visibleTab = auditTab;
+  assert.equal((await send("add", { profileId: "focus", domain: auditDomain })).ok, true);
+  const { settings } = await send("get");
+  assert.deepEqual(settings.blockedDomains, { focus: [auditDomain], personal: [] });
+  assert.deepEqual(dynamicRules, []);
+  assert.deepEqual(tabUpdates, []);
+});
+
+test("removing an overlapping child rule leaves the parent restriction active", async () => {
+  const child = `news.${auditDomain}`;
+  await resetWebsiteState({ personal: [auditDomain, child] });
+  await send("remove", { profileId: "personal", domain: child });
+  const { settings } = await send("get");
+  assert.deepEqual(settings.blockedDomains.personal, [auditDomain]);
+  visibleTab = { ...auditTab, url: `https://${child}/` };
+  listeners.tabActivated({ tabId: auditTab.id });
+  await send("get");
+  assert.deepEqual(tabUpdates, [auditRedirect]);
+});
+
+test("removing a parent rule leaves a separately listed child restricted", async () => {
+  const child = `news.${auditDomain}`;
+  await resetWebsiteState({ personal: [auditDomain, child] });
+  await send("remove", { profileId: "personal", domain: auditDomain });
+  await send("get");
+  assert.deepEqual(dynamicRules.map(rule => rule.condition.requestDomains), [[child]]);
+  visibleTab = auditTab;
+  listeners.tabActivated({ tabId: auditTab.id });
+  await send("get");
+  assert.deepEqual(tabUpdates, []);
+});
+
+test("pasting another path from an existing blocked domain does not duplicate it", async () => {
+  await resetWebsiteState({ personal: [auditDomain] });
+  assert.equal((await send("add", { profileId: "personal", domain: `http://${auditDomain}:8080/new` })).ok, false);
+  assert.deepEqual((await send("get")).settings.blockedDomains.personal, [auditDomain]);
+  assert.equal(dynamicRules.length, 1);
+});
+
+test("two concurrent additions of the same domain produce one saved website", async () => {
+  await resetWebsiteState();
+  const options = { profileId: "personal", domain: auditDomain };
+  const results = await Promise.all([send("add", options), send("add", options)]);
+  assert.deepEqual(results.map(result => result.ok), [true, false]);
+  assert.deepEqual((await send("get")).settings.blockedDomains.personal, [auditDomain]);
+});
+
+test("two concurrent additions of different domains retain both websites", async () => {
+  await resetWebsiteState();
+  const names = [auditDomain, "another.example"];
+  const results = await Promise.all(names.map(domain => send("add", { profileId: "personal", domain })));
+  assert.deepEqual(results.map(result => result.ok), [true, true]);
+  assert.deepEqual((await send("get")).settings.blockedDomains.personal, names);
+  assert.deepEqual(dynamicRules.map(rule => rule.condition.requestDomains[0]), names);
+});
+
+test("the last available blocklist slot can be used", async () => {
+  const existing = Array.from({ length: 499 }, (_, index) => `entry${index}.example`);
+  await resetWebsiteState({ personal: existing });
+  assert.equal((await send("add", { profileId: "personal", domain: auditDomain })).ok, true);
+  assert.equal((await send("get")).settings.blockedDomains.personal.at(-1), auditDomain);
+  assert.equal(dynamicRules.length, 500);
+});
+
+test("removing a domain from a full blocklist frees one slot", async () => {
+  const existing = Array.from({ length: 500 }, (_, index) => `entry${index}.example`);
+  await resetWebsiteState({ personal: existing });
+  assert.equal((await send("remove", { profileId: "personal", domain: existing[0] })).ok, true);
+  assert.equal((await send("add", { profileId: "personal", domain: auditDomain })).ok, true);
+  const { settings } = await send("get");
+  assert.deepEqual(settings.blockedDomains.personal, [...existing.slice(1), auditDomain]);
+  assert.equal(dynamicRules.length, 500);
+});
+
+test("one mode can use its final slot with the other mode already full", async () => {
+  const focus = Array.from({ length: 500 }, (_, index) => `focus${index}.example`);
+  const personal = Array.from({ length: 499 }, (_, index) => `personal${index}.example`);
+  await resetWebsiteState({ focus, personal });
+  assert.equal((await send("add", { profileId: "personal", domain: auditDomain })).ok, true);
+  const { settings } = await send("get");
+  assert.deepEqual(settings.blockedDomains.focus, focus);
+  assert.deepEqual(settings.blockedDomains.personal, [...personal, auditDomain]);
+  assert.equal(dynamicRules.length, 500);
+});
+
+test("startup handles an oversized saved list while retaining the first 500 domains", async () => {
+  const personal = Array.from({ length: 510 }, (_, index) => `entry${index}.example`);
+  await resetWebsiteState({ personal });
+  const { settings } = await send("get");
+  assert.deepEqual(settings.blockedDomains.personal, personal.slice(0, 500));
+  assert.deepEqual(dynamicRules.map(rule => rule.condition.requestDomains[0]), personal.slice(0, 500));
 });
