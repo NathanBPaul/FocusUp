@@ -7,6 +7,7 @@ import { testPopup } from "./popup-browser.mjs";
 import { testReload } from "./reload-browser.mjs";
 import { testYouTubeHome } from "./youtube-home-browser.mjs";
 import { testWebsiteBlocking } from "./website-blocking-browser.mjs";
+import { testStudy } from "./study-browser.mjs";
 const root = process.cwd();
 const delay = (ms) => new Promise((r) => setTimeout(r, ms));
 let eventHandler = () => {};
@@ -134,6 +135,10 @@ try {
   }
   await testPopup({ call, evaluate, settings, delay, popup, extension });
   const websiteOnly = process.argv.includes("--website-only");
+  const studyOnly = process.argv.includes("--study-only");
+  if (studyOnly) {
+    await testStudy({ call, evaluate, settings, delay, extension, popup, setEventHandler: handler => { eventHandler = handler; } });
+  }
   if (websiteOnly) {
     await testWebsiteBlocking({ call, evaluate, settings, delay, extension, popup });
   }
@@ -143,7 +148,7 @@ try {
   if (process.argv.includes("--home-only")) {
     await testYouTubeHome({call, evaluate, delay, popup, settings, setEventHandler: handler => { eventHandler = handler; }});
   }
-  if (!websiteOnly && !process.argv.includes("--settings-only") && !process.argv.includes("--reload-only") && !process.argv.includes("--home-only")) {
+  if (!studyOnly && !websiteOnly && !process.argv.includes("--settings-only") && !process.argv.includes("--reload-only") && !process.argv.includes("--home-only")) {
     await settings("mode", { profileId: "focus" });
     await settings("add", { profileId: "focus", domain: "example.com" });
     const rules = await evaluate(workerSession, "chrome.declarativeNetRequest.getDynamicRules()");
@@ -198,10 +203,9 @@ try {
     );
     await settings("add", { profileId: "personal", domain: "other.com" });
     await settings("mode", { profileId: "focus" });
-    assert.deepEqual((await settings("get")).blockedDomains, {
-      focus: ["example.com"],
-      personal: ["other.com"],
-    });
+    const lists = (await settings("get")).blockedDomains;
+    assert.deepEqual(lists.focus, ["example.com"]);
+    assert.deepEqual(lists.personal, ["other.com"]);
     await settings("remove", { profileId: "focus", domain: "example.com" });
     assert.deepEqual(
       await evaluate(workerSession, "chrome.declarativeNetRequest.getDynamicRules()"),
@@ -680,7 +684,7 @@ try {
       });
     }
   }
-  if (!websiteOnly && !process.argv.includes("--youtube-only") && !process.argv.includes("--reload-only") && !process.argv.includes("--home-only")) {
+  if (!studyOnly && !websiteOnly && !process.argv.includes("--youtube-only") && !process.argv.includes("--reload-only") && !process.argv.includes("--home-only")) {
     await testSettings({
       call,
       evaluate,

@@ -1,4 +1,5 @@
 import { requestSettings } from "../src/storage/settings.js";
+import { modeName } from "../src/core/profiles.js";
 
 export function initSettingsPage(platform, readConfig, afterShow = () => {}) {
   const form = document.querySelector("#config");
@@ -9,7 +10,6 @@ export function initSettingsPage(platform, readConfig, afterShow = () => {}) {
   const reload = document.querySelector("#reload");
   const modes = [...document.querySelectorAll('[name="edit-mode"]')];
   const title = platform === "youtube" ? "YouTube" : "Instagram";
-  const modeName = (id) => id === "focus" ? "Focus Mode" : "Personal Mode";
   let settings;
   let busy = false;
 
@@ -81,7 +81,7 @@ export function initSettingsPage(platform, readConfig, afterShow = () => {}) {
     controls();
     try {
       settings = await requestSettings();
-      if (initial) profile.value = settings.activeProfileId;
+      if (initial) profile.value = settings.activeProfileId === "study" ? "focus" : settings.activeProfileId;
       show();
       status.textContent = `${modeName(profile.value)} settings loaded.`;
     } catch {
@@ -144,8 +144,8 @@ export function initSettingsPage(platform, readConfig, afterShow = () => {}) {
   });
   reload.addEventListener("click", () => load());
   chrome.storage.onChanged.addListener((changes, area) => {
-    if (area === "local" && changes.activeProfileId && settings) {
-      settings.activeProfileId = changes.activeProfileId.newValue === "focus" ? "focus" : "personal";
+    if (area === "local" && settings && changes.activeProfileId) {
+      settings.activeProfileId = changes.activeProfileId.newValue;
       explainMode();
     }
   });

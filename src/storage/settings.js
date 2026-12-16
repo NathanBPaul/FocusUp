@@ -1,5 +1,6 @@
 import { DEFAULT_PROFILE_ID, isProfileId } from "../core/profiles.js";
 import { normalizeDomain, MAX_DOMAINS } from "../core/rules.js";
+import { studyWebsites } from "../core/study-preset.js";
 import "../core/youtube.js";
 import "../core/instagram.js";
 function readDomainList(values) {
@@ -19,6 +20,7 @@ export async function getSettings() {
     "blockedDomains",
     "youtube",
     "instagram",
+    "study",
   ]);
   const blockedDomains = {};
   for (const id of ["focus", "personal"]) {
@@ -40,16 +42,23 @@ export async function getSettings() {
       instagram[id] = globalThis.FocusUpInstagram.defaults();
     }
   }
+  const active = isProfileId(stored.activeProfileId) ? stored.activeProfileId : DEFAULT_PROFILE_ID;
+  const hasStudyList = Array.isArray(stored.blockedDomains?.study);
+  const legacyModes = active === "personal" ? ["personal", "focus"] : ["focus", "personal"];
+  const legacyStudy = !hasStudyList && legacyModes.find(id => stored.study?.[id] === true);
+  blockedDomains.study = hasStudyList ? readDomainList(stored.blockedDomains.study)
+    : legacyStudy ? [...blockedDomains[legacyStudy]] : studyWebsites.map(site => site.domain);
+
   // Rebuild every supported setting group so older/simplified installs and partial
   // storage writes always give the popup and settings pages the shape they expect.
-  return {
-    activeProfileId: isProfileId(stored.activeProfileId)
-      ? stored.activeProfileId
-      : DEFAULT_PROFILE_ID,
+  const settings = {
+    activeProfileId: legacyStudy === active ? "study" : active,
     blockedDomains,
     youtube,
     instagram,
   };
+  if (legacyStudy) await chrome.storage.local.set(settings);
+  return settings;
 }
 export async function getActiveProfileId() {
   return (await getSettings()).activeProfileId;

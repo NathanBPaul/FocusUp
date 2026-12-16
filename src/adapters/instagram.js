@@ -6,8 +6,15 @@
     loaded = false,
     queued = false,
     observing = false;
+  let study = false;
+  let redirectedFrom = "";
   let loadSequence = 0;
   const observer = new MutationObserver(schedule);
+  const reelLinks = 'a[href*="/reel/"], a[href*="/reels/"]';
+
+  function isSharedReel(media) {
+    return media.closest?.(reelLinks) || media.closest?.('[role="dialog"]')?.querySelector(reelLinks);
+  }
 
   function gate(reason) {
     if (!document.documentElement) return;
@@ -32,6 +39,16 @@
     }
     const path = location.pathname,
       type = api.route(path);
+    if (study && !api.allowedInStudy(path)) {
+      document.documentElement.classList.add("focusup-instagram-gated");
+      document.querySelectorAll("video,audio").forEach(media => { if (!media.paused) media.pause(); });
+      if (redirectedFrom !== path) {
+        redirectedFrom = path;
+        location.replace("/direct/inbox/");
+      }
+      return;
+    }
+    redirectedFrom = "";
     if (type !== "reels") {
       visit.reset();
     }
@@ -40,7 +57,8 @@
       config.hideFeed && type === "home",
     );
     document.documentElement.classList.toggle("focusup-instagram-reels", config.reels === "block");
-    const active = config.reels !== "allow" || config.blockExplore || config.hideFeed;
+    const active = study || config.reels !== "allow" || config.blockExplore || config.hideFeed;
+    document.documentElement.classList.toggle("focusup-instagram-study", study && type === "messages");
     if (active && !observing) {
       observer.observe(document, { childList: true, subtree: true });
       observing = true;
@@ -48,8 +66,14 @@
       observer.disconnect();
       observing = false;
     }
-    // Never scan or hide messaging content, even when other restrictions are enabled.
     if (type === "messages") {
+      if (study) {
+        document.querySelectorAll("video,audio").forEach(media => { if (isSharedReel(media) && !media.paused) media.pause(); });
+        document.querySelectorAll('iframe[src*="/reel/"], iframe[src*="/reels/"]').forEach(frame => {
+          frame.dataset.focusupReelSrc = frame.getAttribute("src");
+          frame.src = "about:blank";
+        });
+      }
       gate("");
       return;
     }
@@ -87,7 +111,7 @@
       if (sequence !== loadSequence) {
         return;
       }
-      const nextMode = stored.activeProfileId === "focus" ? "focus" : "personal";
+      const nextMode = ["focus", "study"].includes(stored.activeProfileId) ? stored.activeProfileId : "personal";
       const raw = stored.instagram?.[nextMode];
       const next = api.normalize(Number.isInteger(raw?.reelLimit) && raw.reelLimit > 10 && raw.reelLimit <= 20
         ? { ...raw, reelLimit: 10 } : raw);
@@ -96,6 +120,13 @@
       }
       mode = nextMode;
       config = next;
+      study = nextMode === "study";
+      if (!study) {
+        document.querySelectorAll("iframe[data-focusup-reel-src]").forEach(frame => {
+          if (frame.getAttribute("src") === "about:blank") frame.setAttribute("src", frame.dataset.focusupReelSrc);
+          delete frame.dataset.focusupReelSrc;
+        });
+      }
       loaded = true;
       schedule();
     } catch {
@@ -113,13 +144,14 @@
   document.addEventListener(
     "play",
     (event) => {
-      if (document.querySelector("#focusup-instagram-gate")) {
+      if ((study && (!api.allowedInStudy(location.pathname) || isSharedReel(event.target))) || document.querySelector("#focusup-instagram-gate")) {
         event.target.pause?.();
       }
     },
     true,
   );
   window.addEventListener("popstate", schedule);
+  window.navigation?.addEventListener("currententrychange", schedule);
   // Route fallback for Instagram's client-side navigation; DOM work is coalesced separately.
   setInterval(schedule, 750);
   load();

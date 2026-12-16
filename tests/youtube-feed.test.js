@@ -133,4 +133,7 @@ test("parses the selected Videos tab, skips Shorts and verifies channel identity
   assert.equal(parsed.videos[1].duration, "1:02:03");
   assert.equal(new Set(parsed.videos.map(item => item.id)).size, 5);
   assert.throws(() => api.parseUploads(html, "@anothercreator"), /different channel/);
+  const differentId = "UC2222222222222222222222";
+  assert.throws(() => api.parseUploads(html, differentId, "https://www.youtube.com/channel/" + differentId + "/videos"), /different channel/);
+  assert.equal(api.parseUploads(html, channelId).id, channelId);
 });

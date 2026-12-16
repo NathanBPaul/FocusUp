@@ -134,7 +134,9 @@ test("visible-tab fallback waits for navigation away and checks the current tab 
 test("worker migrates settings, isolates profiles, persists, reconciles, and handles failures", async () => {
   let result = await send("get");
   assert.equal(result.settings.activeProfileId, "focus");
-  assert.deepEqual(result.settings.blockedDomains, { focus: [], personal: [] });
+  assert.deepEqual(result.settings.blockedDomains.focus, []);
+  assert.deepEqual(result.settings.blockedDomains.personal, []);
+  assert.ok(result.settings.blockedDomains.study.includes("poki.com"));
   assert.equal(
     (await send("add", { profileId: "focus", domain: "https://Example.com/a" })).ok,
     true,
@@ -408,7 +410,8 @@ test("adding an open site's domain to the inactive list leaves that tab alone", 
   visibleTab = auditTab;
   assert.equal((await send("add", { profileId: "focus", domain: auditDomain })).ok, true);
   const { settings } = await send("get");
-  assert.deepEqual(settings.blockedDomains, { focus: [auditDomain], personal: [] });
+  assert.deepEqual(settings.blockedDomains.focus, [auditDomain]);
+  assert.deepEqual(settings.blockedDomains.personal, []);
   assert.deepEqual(dynamicRules, []);
   assert.deepEqual(tabUpdates, []);
 });
@@ -496,4 +499,60 @@ test("startup handles an oversized saved list while retaining the first 500 doma
   const { settings } = await send("get");
   assert.deepEqual(settings.blockedDomains.personal, personal.slice(0, 500));
   assert.deepEqual(dynamicRules.map(rule => rule.condition.requestDomains[0]), personal.slice(0, 500));
+});
+
+test("saving Study websites preserves the active mode and custom domains", async () => {
+  await resetWebsiteState({ focus: ["class.example"], personal: ["personal.example"] });
+  await send("youtube", { profileId: "focus", config: { shorts: "first", blockedChannels: ["@games"] } });
+  await send("add", { profileId: "study", domain: "custom-study.example" });
+  const result = await send("studyWebsites", { domains: ["poki.com"] });
+  assert.equal(result.ok, true);
+  assert.equal(result.settings.activeProfileId, "personal");
+  assert.deepEqual(result.settings.blockedDomains, { focus: ["class.example"], personal: ["personal.example"], study: ["custom-study.example", "poki.com"] });
+  assert.deepEqual(result.settings.youtube.focus.blockedChannels, ["@games"]);
+  assert.equal(result.settings.youtube.focus.shorts, "first");
+  assert.deepEqual(dynamicRules.map(rule => rule.condition.requestDomains[0]), ["personal.example"]);
+  await send("mode", { profileId: "study" });
+  assert.deepEqual(dynamicRules.map(rule => rule.condition.requestDomains[0]), ["custom-study.example", "poki.com"]);
+  assert.match(dynamicRules[0].action.redirect.url, /mode=study/);
+});
+
+test("failed Study saves leave both the mode and website rules in their previous state", async () => {
+  await resetWebsiteState({ personal: ["personal.example"] });
+  const before = (await send("get")).settings;
+  failStorage = true;
+  try {
+    assert.equal((await send("studyWebsites", { domains: ["poki.com"] })).ok, false);
+  } finally {
+    failStorage = false;
+  }
+  assert.deepEqual((await send("get")).settings, before);
+  assert.deepEqual(dynamicRules.map(rule => rule.condition.requestDomains[0]), ["personal.example"]);
+});
+
+test("an earlier Study overlay migrates to Study Mode with its saved website list", async () => {
+  stored = {
+    activeProfileId: "focus",
+    study: { focus: true, personal: false },
+    blockedDomains: { focus: ["poki.com", "custom.example"], personal: ["personal.example"] },
+    youtube: { focus: { hideSidebar: true, allowedChannels: ["@manual"] } },
+  };
+  listeners.startup();
+  const { settings } = await send("get");
+  assert.equal(stored.activeProfileId, "study");
+  assert.equal(settings.activeProfileId, "study");
+  assert.deepEqual(settings.blockedDomains.study, ["poki.com", "custom.example"]);
+  assert.deepEqual(settings.blockedDomains.focus, ["poki.com", "custom.example"]);
+  assert.deepEqual(settings.youtube.focus.allowedChannels, ["@manual"]);
+  await send("mode", { profileId: "focus" });
+  assert.equal((await send("get")).settings.activeProfileId, "focus");
+});
+
+test("an intentionally empty Study Mode blocklist stays empty after a reload", async () => {
+  stored = { activeProfileId: "study", blockedDomains: { study: [] }, study: { focus: true } };
+  listeners.startup();
+  const { settings } = await send("get");
+  assert.equal(settings.activeProfileId, "study");
+  assert.deepEqual(settings.blockedDomains.study, []);
+  assert.deepEqual(dynamicRules, []);
 });

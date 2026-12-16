@@ -1,0 +1,66 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width,initial-scale=1" />
+  <title>Study Mode · FocusUp</title>
+  <link rel="stylesheet" href="youtube.css" />
+  <link rel="stylesheet" href="study.css" />
+</head>
+<body>
+  <header class="site-header">
+    <div class="header-inner">
+      <a class="brand" href="../popup/popup.html"><span class="brand-mark" aria-hidden="true"></span>FocusUp</a>
+      <nav class="page-nav" aria-label="Manage settings">
+        <a href="youtube.html">YouTube</a>
+        <a href="instagram.html">Instagram</a>
+        <a href="study.html" aria-current="page">Study Mode</a>
+      </nav>
+    </div>
+  </header>
+  <main>
+    <header class="page-heading">
+      <h1>Study Mode</h1>
+      <p id="study-mode">Choose Study Mode in the FocusUp popup to start.</p>
+    </header>
+    <section class="settings-card">
+      <h2>What Study Mode does</h2>
+      <p><strong>YouTube.</strong> Home shows videos from approved teaching channels. Search as usual. FocusUp checks videos and Shorts when you open them.</p>
+      <p><strong>Instagram.</strong> Keep the inbox and conversations available. Other pages return to the inbox.</p>
+      <p id="study-access" hidden></p>
+    </section>
+    <section class="settings-card">
+      <h2>Website Blocker</h2>
+      <p>Block websites and their subdomains in Study Mode.</p>
+      <form id="study-domain-form" novalidate>
+        <fieldset id="study-custom-options" disabled>
+          <legend class="sr-only">Add a website</legend>
+          <label for="study-domain">Website address</label>
+          <div class="website-entry">
+            <input id="study-domain" type="text" inputmode="url" autocapitalize="none" spellcheck="false"
+              placeholder="example.com" aria-describedby="study-domain-status" required />
+            <button type="submit" class="button-primary">Block website</button>
+          </div>
+        </fieldset>
+      </form>
+      <p id="study-domain-status" class="website-status" role="status">Loading your settings…</p>
+      <section id="study-custom-sites" hidden>
+        <h3>Your blocked websites</h3>
+        <ul id="study-custom-domains"></ul>
+      </section>
+      <form id="study-form">
+        <h3>Suggested websites</h3>
+        <fieldset id="study-options" disabled>
+          <legend class="sr-only">Suggested websites</legend>
+          <div id="study-domains"></div>
+        </fieldset>
+        <footer class="save-bar">
+          <p id="study-status" role="status"></p>
+          <button id="study-apply" type="submit" class="button-primary" disabled>Save suggested blocks</button>
+        </footer>
+      </form>
+    </section>
+  </main>
+  <script type="module" src="study.js"></script>
+</body>
+</html>

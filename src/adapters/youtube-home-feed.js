@@ -13,6 +13,7 @@
     let activeController;
     let sequence = 0;
     let blockedChannels = new Set();
+    let studyHome = false;
     let status;
     let error;
     let retry;
@@ -131,7 +132,7 @@
       handle.className = "focusup-feed-channel-handle";
       handle.textContent = result.channel;
       heading.append(name);
-      if ((result.name || "").toLowerCase() !== result.channel.toLowerCase()) heading.append(handle);
+      if (!studyHome && (result.name || "").toLowerCase() !== result.channel.toLowerCase()) heading.append(handle);
 
       const grid = document.createElement("ul");
       grid.className = "focusup-feed-grid";
@@ -157,6 +158,20 @@
       document.documentElement.classList.remove("focusup-curated-home");
     }
 
+    async function loadStudyChannels(channels, signal) {
+      const results = await Promise.allSettled(channels.map(async channel => {
+        const [result] = await api.loadGroup([channel], { signal });
+        return result;
+      }));
+      const verified = new Map(results.flatMap(result => result.status === "fulfilled" ? [[result.value.channel, result.value]] : []));
+      return channels.flatMap(channel => {
+        const fresh = verified.get(channel);
+        if (fresh) return [fresh];
+        const fallback = globalThis.FocusUpStudyVideo.featured(channel);
+        return fallback ? [{ ...fallback, aliases: [channel] }] : [];
+      });
+    }
+
     async function loadGroup(index) {
       if (!root || index < 0 || index >= groups.length) return;
       groupIndex = index;
@@ -168,7 +183,8 @@
       videos.replaceChildren();
       error.hidden = true;
       retry.hidden = true;
-      status.textContent = "Loading the newest videos from your approved channels…";
+      status.textContent = studyHome ? "Loading videos from Study Mode’s approved channels…"
+        : "Loading the newest videos from your approved channels…";
       status.hidden = false;
       root.dataset.state = "loading";
       root.removeAttribute("data-error");
@@ -176,16 +192,18 @@
       const started = performance.now();
 
       try {
-        const results = await api.loadGroup(groups[index], { signal: controller.signal });
+        const results = studyHome ? await loadStudyChannels(groups[index], controller.signal)
+          : await api.loadGroup(groups[index], { signal: controller.signal });
         if (ticket !== sequence) return;
-        if (performance.now() - started > api.DEADLINE_MS) {
+        if (!studyHome && performance.now() - started > api.DEADLINE_MS) {
           throw new Error("The five-second deadline was reached.");
         }
         const visible = results.filter(result => !result.aliases.some(alias => blockedChannels.has(alias)));
+        if (studyHome && !visible.length) throw new Error("No approved teaching channels were available.");
         const fragment = document.createDocumentFragment();
         for (const result of visible) fragment.append(makeChannelGroup(result));
         videos.replaceChildren(fragment);
-        status.textContent = visible.length
+        status.textContent = studyHome ? "" : visible.length
           ? "Loaded five videos from each of " + visible.length + " approved channels." +
             (visible.length < results.length ? " Blocked channels were left out." : "")
           : "Blocked channels take priority. No videos from this group are available.";
@@ -195,9 +213,9 @@
       } catch (cause) {
         if (ticket !== sequence || controller.signal.aborted) return;
         videos.replaceChildren();
-        status.textContent = "Couldn't load the complete set. No partial videos are shown.";
+        status.textContent = studyHome ? "Study videos couldn’t be loaded." : "Couldn't load the complete set. No partial videos are shown.";
         status.hidden = false;
-        error.textContent = "Check your connection or approved channel list, then try again.";
+        error.textContent = studyHome ? "Check your connection, then try again." : "Check your connection or approved channel list, then try again.";
         error.hidden = false;
         retry.hidden = false;
         root.dataset.state = "error";
@@ -214,15 +232,17 @@
       loadGroup(index);
     }
 
-    function update(config, rules) {
-      const enabled = isTopFrame && location.pathname === "/" && config.strictChannels &&
-        !config.hideHome && config.allowVideos;
+    function update(config, rules, study = false) {
+      const enabled = isTopFrame && location.pathname === "/" &&
+        (study || (config.strictChannels && !config.hideHome && config.allowVideos));
       if (!enabled) {
         stop();
         return;
       }
 
-      const home = document.querySelector('ytd-browse[page-subtype="home"], ytm-browse-home');
+      const home = document.querySelector(study
+        ? 'ytd-browse[page-subtype="home"], ytm-browse-home, ytm-browse'
+        : 'ytd-browse[page-subtype="home"], ytm-browse-home');
       if (!home) return;
 
       let allowed;
@@ -230,7 +250,8 @@
       let nextGroups;
       try {
         blocked = new Set([...(config.blockedChannels || []), ...(rules.blockedChannels || [])]);
-        allowed = api.normalizeChannels(config.allowedChannels || []).filter(channel => !blocked.has(channel));
+        const channels = study ? globalThis.FocusUpStudyVideo.approvedChannels : config.allowedChannels;
+        allowed = api.normalizeChannels(channels || []).filter(channel => !blocked.has(channel));
         nextGroups = api.groups(allowed);
       } catch (cause) {
         ensureRoot(home);
@@ -253,7 +274,7 @@
       }
 
       ensureRoot(home);
-      const key = JSON.stringify([allowed, [...blocked].sort()]);
+      const key = JSON.stringify([study, allowed, [...blocked].sort()]);
       blockedChannels = blocked;
       if (key === activeKey) return;
 
@@ -261,6 +282,7 @@
       activeController?.abort();
       activeController = undefined;
       activeKey = key;
+      studyHome = study;
       groups = nextGroups;
       groupIndex = 0;
       syncNavigation();

@@ -4,6 +4,7 @@
   const creators = globalThis.FocusUpYouTubeCreators;
   const resolver = creators?.create(schedule);
   const homeFeed = globalThis.FocusUpYouTubeHomeFeed?.create();
+  const studyGate = globalThis.FocusUpYouTubeStudy?.create();
   const autoplayRestoreKey = "__focusup_autoplay_restore";
   const sidebarRows = "ytd-guide-entry-renderer, ytd-mini-guide-entry-renderer, ytm-pivot-bar-item-renderer";
   const creatorLinks = [
@@ -19,6 +20,8 @@
     mode = "personal",
     loaded = false,
     queued = false;
+  let study = false;
+  let studyApprovals;
   let route = "",
     ready = false,
     loadSequence = 0;
@@ -216,18 +219,36 @@
       // The watch renderer's video ID also protects history transitions without YouTube events.
       ready = true;
     }
+    const studySearch = study && location.pathname === "/results";
+    document.documentElement.classList.toggle("focusup-study-home", study && location.pathname === "/");
     for (const [key, cls] of Object.entries(classes)) {
-      document.documentElement.classList.toggle(cls, config[key]);
+      document.documentElement.classList.toggle(cls, config[key] && !studySearch);
     }
     document.documentElement.classList.toggle("focusup-home", config.hideHome && location.pathname === "/");
     const rules = resolver?.rules(config) || config;
-    document.documentElement.classList.toggle("focusup-sidebar", config.hideSidebar);
-    updateSidebar();
-    updateCards();
-    homeFeed?.update(config, rules);
-    document.documentElement.classList.toggle("focusup-shorts", config.shorts !== "allow");
+    document.documentElement.classList.toggle("focusup-sidebar", config.hideSidebar && !studySearch);
+    if (studySearch) {
+      for (const cls of ["focusup-sidebar-hidden", "focusup-channel-hidden", "focusup-duplicate-hidden", "focusup-shorts-shelf"]) {
+        document.querySelectorAll(`.${cls}`).forEach(element => element.classList.remove(cls));
+      }
+    } else {
+      updateSidebar();
+      updateCards();
+    }
+    homeFeed?.update(config, rules, study);
+    document.documentElement.classList.toggle("focusup-shorts", config.shorts !== "allow" && !studySearch);
     syncAutoplay();
-    shortsGuard.apply(config.shorts, mode);
+    shortsGuard.apply(study ? "allow" : config.shorts, mode);
+    studyGate?.setSettings(study, mode, {
+      allowVideos: rules.allowVideos,
+      blockedChannels: rules.blockedChannels,
+      pendingChannels: !!resolver?.pending(config),
+    }, config, studyApprovals);
+    studyApprovals = undefined;
+    if (study && (studySearch || globalThis.FocusUpStudyVideo.videoRoute(location.pathname))) {
+      gate("");
+      return;
+    }
     const channelRulesEnabled = config.strictChannels || config.blockedChannels.length;
     const ids = channelRulesEnabled && (ready || !document.querySelector("ytd-app")) ? identities() : [];
     // The Shorts guard owns the redirect and cooldown. Other playback rules use the gate.
@@ -261,13 +282,19 @@
       const stored = await chrome.storage.local.get([
         "activeProfileId",
         "youtube",
+        "studyApprovalsV1",
       ]);
       if (sequence !== loadSequence) {
         return;
       }
-      const nextMode = stored.activeProfileId === "focus" ? "focus" : "personal";
+      const nextMode = ["focus", "study"].includes(stored.activeProfileId) ? stored.activeProfileId : "personal";
       mode = nextMode;
-      config = api.readStored(stored.youtube?.[mode]);
+      study = mode === "study";
+      config = study ? api.defaults() : api.readStored(stored.youtube?.[mode]);
+      studyApprovals = stored.studyApprovalsV1;
+      if (study) {
+        Object.assign(config, { shorts: "block", hideRelated: true, hideComments: true });
+      }
       prepareCreators();
       checkingSince = 0;
       loaded = true;
@@ -285,6 +312,7 @@
   document.addEventListener("yt-navigate-finish", () => {
     ready = true;
     route = location.pathname + location.search;
+    studyGate?.refresh();
     schedule();
   });
   document.addEventListener(

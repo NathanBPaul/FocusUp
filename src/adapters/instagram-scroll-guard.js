@@ -14,6 +14,7 @@
   const DOM_WORK_DELAY_MS = 150;
 
   let mode = "off";
+  let study = false;
   let activeProfile = "focus";
   let observer = null;
   let routeCheckQueued = false;
@@ -277,6 +278,7 @@
   }
 
   function onReelLinkClick(event) {
+    if (study && !isDirectInboxPath()) return;
     const url = getAnchorUrl(event.target);
     if (!url) return;
 
@@ -436,6 +438,7 @@
 
   function checkCurrentRoute() {
     if (mode === "off") return;
+    if (study && !isDirectInboxPath()) return;
     if (returningHome && location.pathname !== "/") return;
     if (location.pathname === "/") returningHome = false;
 
@@ -666,13 +669,15 @@ function boot() {
       try {
         const stored = await chrome.storage.local.get(["activeProfileId", "instagram"]);
         if (sequence !== loadSequence) return;
-        const nextProfile = stored.activeProfileId === "focus" ? "focus" : "personal";
+        const nextProfile = ["focus", "study"].includes(stored.activeProfileId) ? stored.activeProfileId : "personal";
         const config = stored.instagram?.[nextProfile] || {};
-        const nextMode = config.reels === "block" ? "all" : config.reels === "limit" && (config.reelLimit || 1) === 1 ? "first" : "off";
-        if (profile && (profile !== nextProfile || mode !== nextMode)) {
+        const nextStudy = nextProfile === "study";
+        const nextMode = nextStudy || config.reels === "block" ? "all" : config.reels === "limit" && (config.reelLimit || 1) === 1 ? "first" : "off";
+        if (profile && (profile !== nextProfile || mode !== nextMode || study !== nextStudy)) {
           saveLockUntil(0); writeSession(RETURN_KEY, ""); clearReelsTabState(); writeSession(FIRST_REEL_KEY, ""); clearSessionDmPath(); removeOverlay();
         }
         profile = nextProfile;
+        study = nextStudy;
         activeProfile = nextProfile;
         mode = nextMode;
         applyMode();

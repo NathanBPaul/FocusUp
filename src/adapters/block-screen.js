@@ -83,7 +83,7 @@
     screen.element.querySelector(".focusup-block-heading-accent").textContent = accent || "";
     screen.element.querySelector(".focusup-block-message").textContent = message;
     if (messageId) screen.element.querySelector(".focusup-block-message").id = messageId;
-    screen.element.querySelector(".focusup-block-mode").textContent = mode === "personal" ? "Personal Mode" : "Focus Mode";
+    screen.element.querySelector(".focusup-block-mode").textContent = { focus: "Focus Mode", personal: "Personal Mode", study: "Study Mode" }[mode] || "Focus Mode";
     tick(id);
     return screen.element;
   }

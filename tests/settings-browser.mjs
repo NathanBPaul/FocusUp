@@ -58,7 +58,6 @@ export async function testSettings({ call, evaluate, settings, delay, extension,
   assert.equal(await evaluate(ui, "document.querySelector('[name=strictChannels]').checked"), false);
   const beforeTabs = (await call("Target.getTargets")).targetInfos.filter((target) => target.type === "page").length;
   for (const [file, heading] of [["instagram.html", "Instagram settings"], ["youtube.html", "YouTube settings"]]) {
-    assert.equal(await evaluate(ui, "document.querySelectorAll('.page-nav a').length"), 2);
     await evaluate(ui, `document.querySelector('.page-nav a[href="${file}"]').click()`);
     await waitFor(ui, "document.querySelector('h1')?.textContent", heading);
     await waitFor(ui, "document.querySelector('fieldset')?.disabled", false);
@@ -82,6 +81,20 @@ export async function testSettings({ call, evaluate, settings, delay, extension,
     if (file === "youtube.html") {
       await evaluate(ui, "document.querySelector('#channel-rules').open=true");
       assert.equal(await evaluate(ui, "document.documentElement.scrollWidth <= innerWidth"), true);
+    }
+    await call("Emulation.setDeviceMetricsOverride", { width: 320, height: 844, deviceScaleFactor: 1, mobile: true }, ui);
+    assert.equal(await evaluate(ui, "document.documentElement.scrollWidth <= innerWidth"), true, `${file} overflows at 320px`);
+    for (const region of [".page-nav", ".mode-options"]) {
+      const studyLink = `document.querySelector('${region} a[href="study.html"]')`;
+      assert.equal(await evaluate(ui, `${studyLink}?.textContent`), "Study Mode");
+      await evaluate(ui, `${studyLink}.click()`);
+      await waitFor(ui, "document.querySelector('.page-nav [aria-current=page]')?.textContent", "Study Mode");
+      await waitFor(ui, "document.querySelector('#study-apply')?.disabled", false);
+      assert.equal(await evaluate(ui, "document.documentElement.scrollWidth <= innerWidth"), true, "Study settings overflow at 320px");
+      assert.equal((await settings("get")).activeProfileId, "focus");
+      await evaluate(ui, `document.querySelector('.page-nav a[href="${file}"]').click()`);
+      await waitFor(ui, "document.querySelector('h1')?.textContent", heading);
+      await waitFor(ui, "document.querySelector('fieldset')?.disabled", false);
     }
     await call("Emulation.setDeviceMetricsOverride", { width: 1360, height: 1100, deviceScaleFactor: 1, mobile: false }, ui);
   }

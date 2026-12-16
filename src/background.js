@@ -2,6 +2,8 @@ import { isProfileId } from "./core/profiles.js";
 import { blockedPageUrl, buildDynamicRules, findBlockedDomain, normalizeDomain, MAX_DOMAINS } from "./core/rules.js";
 import { getSettings } from "./storage/settings.js";
 import { handleCountdownMessage } from "./block-tab.js";
+import { replaceStudyStarterSites } from "./core/study-preset.js";
+import "./core/study-video.js";
 let pending = Promise.resolve();
 function validationError(message) {
   const error = new Error(message);
@@ -69,11 +71,15 @@ async function handleSettings(message) {
       throw validationError("Choose Focus Mode or Personal Mode.");
     }
   }
-  if (message.action === "instagram") {
+  if (message.action === "studyWebsites") {
+    next.blockedDomains.study = validate(() => replaceStudyStarterSites(previous.blockedDomains.study, message.domains));
+  } else if (message.action === "instagram") {
     requireMode();
+    if (message.profileId === "study") throw validationError("Study Mode keeps Instagram messages available.");
     next.instagram[message.profileId] = validate(() => globalThis.FocusUpInstagram.normalize(message.config));
   } else if (message.action === "youtube") {
     requireMode();
+    if (message.profileId === "study") throw validationError("Study Mode uses its own YouTube controls.");
     next.youtube[message.profileId] = validate(() => globalThis.FocusUpYouTube.normalize(message.config));
   } else if (message.action === "mode") {
     if (!isProfileId(message.profileId)) {
@@ -98,11 +104,12 @@ async function handleSettings(message) {
   } else if (message.action !== "get") {
     throw validationError("Unknown settings action.");
   }
-  const updatesWebsiteRules = ["mode", "add", "remove"].includes(message.action);
+  const updatesWebsiteRules = ["mode", "add", "remove", "studyWebsites"].includes(message.action);
   if (updatesWebsiteRules) await syncRules(next);
   try {
     if (message.action !== "get") {
-      await chrome.storage.local.set(next);
+      const platform = message.action === "youtube" || message.action === "instagram";
+      await chrome.storage.local.set(platform ? { [message.action]: next[message.action] } : next);
     }
   } catch (error) {
     if (updatesWebsiteRules) await syncRules(previous);
@@ -113,6 +120,24 @@ async function handleSettings(message) {
 chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
   if (message?.type === "focusup-countdown") {
     return handleCountdownMessage(message, sender, sendResponse);
+  }
+  if (message?.type === "focusup-study-remember") {
+    if (sender.id !== chrome.runtime.id || !sender.url || !Number.isInteger(sender.tab?.id)) return;
+    const source = new URL(sender.url);
+    // The sender's document can predate a YouTube same-document navigation.
+    const address = sender.frameId === 0 && sender.tab.url ? new URL(sender.tab.url) : source;
+    if (source.protocol !== "https:" || !["youtube.com", "www.youtube.com", "m.youtube.com"].includes(source.hostname) ||
+      address.origin !== source.origin || !globalThis.FocusUpStudyVideo.videoRoute(address.pathname) ||
+      globalThis.FocusUpStudyVideo.videoId(address) !== message.videoId) return;
+    enqueue(async () => {
+      const stored = await chrome.storage.local.get(["activeProfileId", "studyApprovalsV1"]);
+      if (stored.activeProfileId !== "study" || !globalThis.FocusUpStudyVideo.isVideoId(message.videoId)) return false;
+      const previous = Array.isArray(stored.studyApprovalsV1) ? stored.studyApprovalsV1 : [];
+      await chrome.storage.local.set({ studyApprovalsV1: [message.videoId, ...previous.filter(id =>
+        id !== message.videoId && globalThis.FocusUpStudyVideo.isVideoId(id))].slice(0, 500) });
+      return true;
+    }).then(ok => sendResponse({ ok }), () => sendResponse({ ok: false }));
+    return true;
   }
   if (message?.type !== "focusup-settings" || sender.id !== chrome.runtime.id) {
     return;

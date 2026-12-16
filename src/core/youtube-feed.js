@@ -108,6 +108,9 @@
     const channel = data.metadata?.channelMetadataRenderer;
     const id = channel?.externalId;
     if (!CHANNEL_ID.test(id || "")) throw new Error("Could not verify the channel.");
+    if (CHANNEL_ID.test(requested) && requested !== id) {
+      throw new Error("YouTube returned a different channel.");
+    }
 
     const aliases = new Set([id]);
     for (const value of [channel.vanityChannelUrl, ...(Array.isArray(channel.ownerUrls) ? channel.ownerUrls : [])]) {

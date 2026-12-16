@@ -59,6 +59,10 @@
     }
     return "";
   }
+  function allowedInStudy(path) {
+    return route(path) === "messages" ||
+      /^\/(?:accounts\/(?:login|onetap|two_factor|password\/reset)|challenge|checkpoint)(?:\/|$)/.test(path);
+  }
   function visitTracker() {
     const seen = new Set();
     return {
@@ -85,6 +89,7 @@
     normalize,
     route,
     reason,
+    allowedInStudy,
     visitTracker,
   });
 })();

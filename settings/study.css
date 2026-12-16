@@ -1,0 +1,37 @@
+.website-entry {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: 5px;
+}
+
+.website-entry input {
+  flex: 1 1 12rem;
+  min-width: 0;
+  padding: 8px 12px;
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  background: var(--surface);
+  color: var(--ink);
+}
+
+.website-status {
+  min-height: 1.5em;
+  color: var(--muted);
+}
+
+#study-custom-domains {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+#study-custom-domains .setting-row {
+  gap: 12px;
+  overflow-wrap: anywhere;
+}
+
+#study-status {
+  margin: 0;
+  color: var(--muted);
+}

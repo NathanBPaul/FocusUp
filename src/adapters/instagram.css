@@ -12,3 +12,6 @@ html.focusup-instagram-gated {
 html.focusup-instagram-gated video {
   visibility: hidden !important;
 }
+html.focusup-instagram-study iframe[data-focusup-reel-src] {
+  display: none !important;
+}

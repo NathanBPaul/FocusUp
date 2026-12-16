@@ -22,7 +22,9 @@ html.focusup-shorts ytd-rich-section-renderer:has(.focusup-shorts-shelf),
 
 /* Keep the curated FocusUp feed and hide YouTube's recommendation shelves on Home. */
 html.focusup-curated-home ytd-browse[page-subtype="home"] > :not(#focusup-curated-home),
-html.focusup-curated-home ytm-browse-home > :not(#focusup-curated-home) {
+html.focusup-curated-home ytm-browse-home > :not(#focusup-curated-home),
+html.focusup-study-home :is(ytd-browse, ytm-browse, ytm-browse-home) > :not(#focusup-curated-home),
+html.focusup-study-home :is(ytd-rich-grid-renderer, ytm-rich-grid-renderer, ytd-feed-filter-chip-bar-renderer, ytm-feed-filter-chip-bar-renderer) {
   display: none !important;
 }
 
@@ -240,6 +242,35 @@ html.focusup-checking::after {
   background: #f6f3e9;
   color: #263a2e;
   font: 14px/1.5 system-ui, sans-serif;
+}
+
+html.focusup-study-held video {
+  visibility: hidden !important;
+}
+
+html.focusup-study-checking::after {
+  content: "Checking this video for Study…";
+  position: fixed;
+  bottom: 24px;
+  left: 50%;
+  transform: translateX(-50%);
+  z-index: 2147483647;
+  padding: 12px 20px;
+  border-radius: 8px;
+  background: #f6f3e9;
+  color: #263a2e;
+  font: 14px/1.5 system-ui, sans-serif;
+}
+
+.focusup-study-retry {
+  margin-top: 16px;
+  padding: 8px 16px;
+  border: 1px solid currentColor;
+  border-radius: 4px;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  cursor: pointer;
 }
 
 /* YouTube reserves space for its guide even when the guide is hidden. */

@@ -73,6 +73,7 @@
                                 border-bottom: 2px solid transparent;
                                 text-decoration: none;
                                 border-radius: 8px 8px 0 0;
+                                white-space: nowrap;
                                 font-weight:500}
                                 .page-nav a:hover {
                                   background:#eeefe7}
@@ -114,12 +115,19 @@
                                                     opacity: 0;
                                                     width: 1px;
                                                     height:1px}
-                                                    .mode-options span {
+                                                    .mode-options span,.mode-options a {
                                                       display: block;
                                                       padding: 8px 22px;
                                                       border-radius: 3px;
                                                       font-size: 13px;
                                                       font-weight:600}
+                                                      .mode-options a {
+                                                        color: inherit;
+                                                        text-decoration: none;
+                                                        outline-offset: 3px;
+                                                        white-space: nowrap}
+                                                      .mode-options a:hover {
+                                                        background:var(--soft-sage)}
                                                       .mode-options input:checked+span {
                                                         background: var(--forest);
                                                         color:#fffef8}
@@ -401,6 +409,7 @@
                                                                                                                                                                           .header-inner {
                                                                                                                                                                             padding: 16px 20px;
                                                                                                                                                                             min-height: 76px;
+                                                                                                                                                                            flex-wrap: wrap;
                                                                                                                                                                             gap:12px}
                                                                                                                                                                             .brand {
                                                                                                                                                                               font-size: 23px;
@@ -421,9 +430,12 @@
                                                                                                                                                                                           flex-basis:100%}
                                                                                                                                                                                           .mode-options {
                                                                                                                                                                                             width:100%}
-                                                                                                                                                                                            .mode-options label {
+                                                                                                                                                                                            .mode-options label,.mode-options a {
                                                                                                                                                                                               flex: 1;
                                                                                                                                                                                               text-align:center}
+                                                                                                                                                                                            .mode-options span,.mode-options a {
+                                                                                                                                                                                              padding-inline: 5px;
+                                                                                                                                                                                              white-space: nowrap}
                                                                                                                                                                                               .settings-card {
                                                                                                                                                                                                 padding:18px 18px 12px}
                                                                                                                                                                                                 h2 {

@@ -1,4 +1,4 @@
-import { isProfileId } from "../src/core/profiles.js";
+import { isProfileId, modeName } from "../src/core/profiles.js";
 const params = new URLSearchParams(location.search);
 const mode = isProfileId(params.get("mode")) ? params.get("mode") : "focus";
 const domain = params.get("domain") || "This website";
@@ -16,7 +16,7 @@ FocusUpBlockScreen.show({
   kicker: "WEBSITE BLOCKED / " + domain,
   heading: "Not today,",
   accent: domain + ".",
-  message: "Your friendly neighbourhood FocusUp has parked this detour while " + (mode === "focus" ? "Focus Mode" : "Personal Mode") + " is on. What you came here for is still waiting.",
+  message: "Your friendly neighbourhood FocusUp has parked this detour while " + modeName(mode) + " is on. What you came here for is still waiting.",
   mode,
   messageId: "reason",
   redirectText: "Heading back to the start in {seconds} seconds",

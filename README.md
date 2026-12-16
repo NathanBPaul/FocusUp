@@ -34,7 +34,7 @@ Rules affect top-level visits, including reloads. FocusUp also checks the visibl
 
 Run `node tests/browser-smoke.mjs --website-only` to check reopening a site whose own worker serves its pages, switching modes on it, and adding it to the blocklist while it is open.
 
-Future work: rebuild presets, then consider focus sessions, commitments, and private analytics.
+Future work: timed focus sessions, commitments, and private analytics.
 
 ## YouTube controls
 Open **Manage YouTube** from the popup. Select which mode to edit, configure it, and save. Editing does not activate a mode; switching modes in the popup applies its saved controls to open YouTube tabs.
@@ -84,9 +84,19 @@ The YouTube and Instagram pages use warm ivory surfaces, sage controls, local se
 The compact popup shares the settings pages’ ivory and sage palette and serif headings. Modes apply immediately, each mode shows its own blocked-site count, and long website lists scroll inside the card. YouTube and Instagram links open the full settings pages. The refresh icon reloads saved settings; no Save button is needed.
 
 ## Settings navigation
-Manage YouTube and Manage Instagram link to each other in the same tab. Both are also accessible from the popup.
+YouTube, Instagram, and Study Mode settings link to each other in the same tab. All three are also accessible from the popup.
 
-Presets and website exceptions have been removed. Old saved website exceptions are ignored, so they no longer bypass website blocks or YouTube and Instagram controls.
+Old saved website exceptions are ignored. Whole-website blocks take priority over YouTube and Instagram controls.
+
+## Study Mode
+
+Select **Study Mode** in the popup alongside Focus Mode and Personal Mode. Open **Website Blocker** in **Study settings** to add or remove websites and choose from suggested blocks. You can also manage the same list in the popup while Study Mode is active. If the earlier Study preset was active, its website list carries over to Study Mode and the previous mode's settings are kept.
+
+YouTube Home shows regular videos from 40 preapproved teaching channels across school subjects, exam prep, science, programming, engineering, and humanities. Use the Home group controls to browse up to 12 channels at a time. Selected lessons are available as a fallback when some channels' latest uploads are unavailable. YouTube search keeps its original results. Study holds playback on supported YouTube video routes while it checks approved videos and teaching channels, saved approvals, or the selected video's title, description, and chapters. If those details are missing from the page, Study can request the selected video's public YouTube page without account credentials. The check has a three-second deadline while the browser is responsive. If details time out, **Try again** is offered once. Blocked and inconclusive videos return to the same tracked search URL, or to YouTube Home when there's no search to return to. Approved Shorts can play in Study. Up to 500 approved video IDs are saved locally. The title and description check can miss real lessons and can be fooled by misleading descriptions.
+
+Instagram Study sends browsing routes to the inbox and allows conversations and sign-in. FocusUp blocks recognized Reel links and previews in chats. Coverage depends on the links and player details Instagram exposes. Whole-website blocks still apply first.
+
+Run `npm test` for the rule tests and `node tests/browser-smoke.mjs --study-only` for the Study flow in an isolated Chromium profile with controlled YouTube and Instagram pages.
 
 `npm test` covers policy rules, separate modes, older saved data, and failure recovery. `node tests/browser-smoke.mjs --settings-only` checks settings navigation and the removal of old website bypasses using an isolated browser profile and controlled page responses.
 
