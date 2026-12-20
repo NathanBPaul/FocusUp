@@ -2,6 +2,9 @@ import { studyWebsites } from "../src/core/study-preset.js";
 import { modeName } from "../src/core/profiles.js";
 import { findBlockedDomain, MAX_DOMAINS, normalizeDomain } from "../src/core/rules.js";
 import { requestSettings } from "../src/storage/settings.js";
+import { bindStudyOnline } from "../src/storage/study-online.js";
+
+bindStudyOnline(document.querySelector("#study-online"));
 
 const form = document.querySelector("#study-form");
 const options = document.querySelector("#study-options");

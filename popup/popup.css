@@ -150,6 +150,32 @@ svg {
 .mode-picker:disabled {
   opacity: .55;
 }
+#study-consent {
+  padding: 8px 12px;
+  margin-bottom: 8px;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  background: var(--surface);
+}
+#study-consent label {
+  display: flex;
+  gap: 6px;
+  align-items: center;
+  font-weight: 600;
+  cursor: pointer;
+}
+#study-online {
+  accent-color: var(--forest);
+  margin: 0;
+}
+#study-consent p {
+  font-size: 11px;
+  margin: 2px 0 0 19px;
+  color: var(--muted);
+}
+main:has(#study-consent:not([hidden])) #domains {
+  max-height: 60px;
+}
 .active-mode {
   display: flex;
   align-items: center;

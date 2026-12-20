@@ -1,9 +1,14 @@
 {
   "name": "focusup",
-  "version": "0.7.1",
+  "version": "0.8.0",
   "private": true,
   "type": "module",
   "scripts": {
-    "test": "node --test tests/*.test.js"
+    "test": "node --test tests/*.test.js",
+    "study:provision": "npx --yes --package wrangler@4.176.0 -- node study-api/provision.mjs",
+    "study:index": "npx --yes --package wrangler@4.176.0 -- node study-api/build-index.mjs",
+    "study:evaluate": "npx --yes --package wrangler@4.176.0 -- node study-api/evaluate.mjs",
+    "study:deploy": "npx --yes --package wrangler@4.176.0 -- node study-api/deploy.mjs",
+    "study:public": "node study-api/verify-public.mjs"
   }
 }

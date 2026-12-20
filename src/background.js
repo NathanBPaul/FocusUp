@@ -3,7 +3,7 @@ import { blockedPageUrl, buildDynamicRules, findBlockedDomain, normalizeDomain, 
 import { getSettings } from "./storage/settings.js";
 import { handleCountdownMessage } from "./block-tab.js";
 import { replaceStudyStarterSites } from "./core/study-preset.js";
-import "./core/study-video.js";
+import { checkStudy } from "./study-client.js";
 let pending = Promise.resolve();
 function validationError(message) {
   const error = new Error(message);
@@ -121,22 +121,12 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
   if (message?.type === "focusup-countdown") {
     return handleCountdownMessage(message, sender, sendResponse);
   }
-  if (message?.type === "focusup-study-remember") {
-    if (sender.id !== chrome.runtime.id || !sender.url || !Number.isInteger(sender.tab?.id)) return;
-    const source = new URL(sender.url);
-    // The sender's document can predate a YouTube same-document navigation.
-    const address = sender.frameId === 0 && sender.tab.url ? new URL(sender.tab.url) : source;
-    if (source.protocol !== "https:" || !["youtube.com", "www.youtube.com", "m.youtube.com"].includes(source.hostname) ||
-      address.origin !== source.origin || !globalThis.FocusUpStudyVideo.videoRoute(address.pathname) ||
-      globalThis.FocusUpStudyVideo.videoId(address) !== message.videoId) return;
-    enqueue(async () => {
-      const stored = await chrome.storage.local.get(["activeProfileId", "studyApprovalsV1"]);
-      if (stored.activeProfileId !== "study" || !globalThis.FocusUpStudyVideo.isVideoId(message.videoId)) return false;
-      const previous = Array.isArray(stored.studyApprovalsV1) ? stored.studyApprovalsV1 : [];
-      await chrome.storage.local.set({ studyApprovalsV1: [message.videoId, ...previous.filter(id =>
-        id !== message.videoId && globalThis.FocusUpStudyVideo.isVideoId(id))].slice(0, 500) });
-      return true;
-    }).then(ok => sendResponse({ ok }), () => sendResponse({ ok: false }));
+  if (message?.type === "focusup-study-check") {
+    // A network check must never stall settings changes or website blocking.
+    checkStudy(message, sender).then(
+      decision => sendResponse({ decision }),
+      () => sendResponse({ decision: "unavailable" }),
+    );
     return true;
   }
   if (message?.type !== "focusup-settings" || sender.id !== chrome.runtime.id) {
@@ -148,7 +138,10 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
   );
   return true;
 });
-chrome.runtime.onInstalled.addListener(() => enqueue(reconcileWebsiteBlocks));
+chrome.runtime.onInstalled.addListener(() => {
+  chrome.storage.local.remove("studyApprovalsV1").catch(() => {});
+  enqueue(reconcileWebsiteBlocks);
+});
 chrome.runtime.onStartup.addListener(() => enqueue(reconcileWebsiteBlocks));
 chrome.storage.onChanged.addListener((changes, area) => {
   if (

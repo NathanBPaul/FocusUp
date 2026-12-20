@@ -19,6 +19,11 @@
         <label><input type="radio" name="mode" value="study" /><span>Study Mode</span></label>
       </fieldset>
       <p class="active-mode"><span class="active-dot" aria-hidden="true"></span><span id="active-mode">Loading mode…</span></p>
+      <div id="study-consent" hidden>
+        <label><input type="checkbox" id="study-online" disabled /> Allow online YouTube checks</label>
+        <p>FocusUp sends the video title and available description to Cloudflare AI. Videos stay paused until verified.</p>
+        <p id="study-online-error" role="alert" hidden>Couldn’t update video checks. Reload and try again.</p>
+      </div>
       <section class="card website-card" aria-labelledby="list-title">
         <h2><span id="domain-count" aria-hidden="true">0</span><span id="list-title">Blocked websites</span></h2>
         <form id="domain-form">

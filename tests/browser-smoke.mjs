@@ -20,6 +20,7 @@ const browser = spawn(
   [
     "--headless=new",
     "--disable-gpu",
+    "--mute-audio",
     "--no-first-run",
     "--no-default-browser-check",
     "--remote-debugging-port=0",
@@ -137,7 +138,7 @@ try {
   const websiteOnly = process.argv.includes("--website-only");
   const studyOnly = process.argv.includes("--study-only");
   if (studyOnly) {
-    await testStudy({ call, evaluate, settings, delay, extension, popup, setEventHandler: handler => { eventHandler = handler; } });
+    await testStudy({ call, evaluate, settings, delay, extension, popup, workerSession, setEventHandler: handler => { eventHandler = handler; } });
   }
   if (websiteOnly) {
     await testWebsiteBlocking({ call, evaluate, settings, delay, extension, popup });

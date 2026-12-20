@@ -1,5 +1,8 @@
 import { PROFILES } from "../src/core/profiles.js";
 import { requestSettings } from "../src/storage/settings.js";
+import { bindStudyOnline } from "../src/storage/study-online.js";
+
+bindStudyOnline(document.querySelector("#study-online"));
 
 const inputs = [...document.querySelectorAll('[name="mode"]')];
 const status = document.querySelector("#status");
@@ -20,6 +23,7 @@ function controls() {
 
 function show() {
   const id = settings.activeProfileId;
+  document.querySelector("#study-consent").hidden = id !== "study";
   const mode = `${PROFILES[id].name} Mode`;
   for (const input of inputs) input.checked = input.value === id;
   document.querySelector("#active-mode").textContent = `${mode} is active`;

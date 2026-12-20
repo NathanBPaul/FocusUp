@@ -41,34 +41,13 @@ test("Study preserves a same-origin search URL and rejects foreign or non-result
   assert.equal(video.searchDestination(`${origin}/watch?v=ytpJdnlu9ug`, origin), "");
 });
 
-for (const [title, description, expected] of [
-  ["Truss analysis tutorial: method of joints", "Learn to calculate member forces using a worked example.", "allow"],
-  ["Analysis of the truss system", "In this lecture, we calculate member forces using the method of joints.", "allow"],
-  ["Python recursion explained", "We trace the call stack and solve two practice problems.", "allow"],
-  ["गणित कक्षा 10", "उदाहरण के साथ अध्याय समझें", "allow"],
-  ["Photosynthesis explained", "0:00 Introduction\n1:15 Chloroplasts", "allow"],
-  ["Study with me: Physics exam vlog", "Learn and solve on camera.", "block"],
-  ["Reacting to a lecture | prank", "Python tutorial and worked example.", "block"],
-  ["Study motivation for JEE", "Blast through the syllabus while this music plays.", "block"],
-  ["Fourier transform", "", "unknown"],
-  ["Everything you need to know", "Watch all the way through!", "unknown"],
-]) {
-  test(`Study classifies metadata for ${title}`, () => {
-    assert.equal(video.classify({ title, description, chapters: video.chapterCount(description) }, "abcdefghijk"), expected);
-  });
-}
-
-test("Study recognizes preapproved videos and channel identities without approving a channel based on its display name", () => {
-  assert.equal(video.classify({}, "ytpJdnlu9ug"), "allow");
-  assert.equal(video.classify({ title: "Specific lesson", channelId: "UCEBb1b_L6zDS3xTUrIALZOw" }, "abcdefghijk"), "allow");
-  assert.equal(video.classify({ title: "Specific lesson", channelId: "MIT OpenCourseWare" }, "abcdefghijk"), "unknown");
-});
-
 test("Study reads only the selected video's player metadata, including escaped text", () => {
   const id = "ytpJdnlu9ug";
   const player = { videoDetails: { videoId: id, title: 'Data \"{test}\"', shortDescription: "2:00 Lesson", channelId: "UCEBb1b_L6zDS3xTUrIALZOw" } };
   const source = `var ytInitialPlayerResponse = ${JSON.stringify(player)};`;
-  assert.equal(video.readPlayerResponse(source, id).title, player.videoDetails.title);
+  assert.deepEqual(video.readPlayerResponse(source, id), { title: player.videoDetails.title, description: "2:00 Lesson" });
+  delete player.videoDetails.shortDescription;
+  assert.equal(video.readPlayerResponse("ytInitialPlayerResponse = " + JSON.stringify(player), id).description, "");
   assert.equal(video.readPlayerResponse(source, "abcdefghijk"), null);
   assert.equal(video.readPlayerResponse("var ytInitialPlayerResponse = {bad}", id), null);
 });

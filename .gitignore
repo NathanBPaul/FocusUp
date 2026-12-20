@@ -5,3 +5,9 @@ node_modules/
 dist/
 *.log
 .test-captures/
+.wrangler/
+.dev.vars*
+.env*
+study-api/account.json
+study-api/wrangler.json
+study-api/references.bin

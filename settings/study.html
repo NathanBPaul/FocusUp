@@ -25,7 +25,13 @@
     </header>
     <section class="settings-card">
       <h2>What Study Mode does</h2>
-      <p><strong>YouTube.</strong> Home shows videos from approved teaching channels. Search as usual. FocusUp checks videos and Shorts when you open them.</p>
+      <p><strong>YouTube.</strong> Home suggests teaching channels. Search as usual. Every video and Short you open needs a separate check, even on a suggested channel.</p>
+      <label class="setting-row">
+        <input id="study-online" type="checkbox" disabled aria-describedby="study-online-help" />
+        <span>Allow online YouTube checks</span>
+      </label>
+      <p id="study-online-help">FocusUp sends the video title and available description to Cloudflare AI. It saves a shared result for up to seven days. AI can make mistakes. Videos stay paused if checks are off, unavailable or unclear.</p>
+      <p id="study-online-error" role="alert" hidden>Couldn’t update video checks. Reload and try again.</p>
       <p><strong>Instagram.</strong> Keep the inbox and conversations available. Other pages return to the inbox.</p>
       <p id="study-access" hidden></p>
     </section>

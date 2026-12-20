@@ -9,7 +9,7 @@ FocusUp is a local-first Manifest V3 Chrome extension for intentional browsing.
 - DNR redirects matching top-level HTTP(S) navigations to a local blocking screen. It counts down for ten seconds, then opens the browser start page.
 - Switching modes replaces the active dynamic rules immediately. An empty list allows all websites.
 - Both lists and the selected mode persist locally across browser restarts. Existing v0.1 mode selections are preserved.
-- No external services, dependencies, browsing history collection, or automatic categories.
+- Website blocking runs locally. Study Mode offers optional online checks for YouTube.
 
 ## Installation
 1. Open chrome://extensions and enable Developer mode.
@@ -19,7 +19,7 @@ FocusUp is a local-first Manifest V3 Chrome extension for intentional browsing.
 Storage saves your settings. declarativeNetRequest and HTTP(S) host access allow the extension to redirect user-selected websites. Only the blocked HTML entry point is web accessible. Chrome internal pages and other non-HTTP(S) URLs are outside this feature.
 
 ## Verification
-Run `npm test` (Node.js 22 or newer; no install needed) for domain normalization, matching, profile isolation, migration, rule updates, persistence, startup reconciliation, serialized switches, limits, and failure recovery.
+Run `npm test` (Node.js 22.13 or newer, no install needed) for domain normalization, matching, profile isolation, migration, rule updates, persistence, startup reconciliation, serialized switches, limits, and failure recovery.
 
 Manual browser checks:
 1. In Focus, add example.com. Visit https://example.com and https://www.example.com; both should show the FocusUp countdown, then open the browser start page.
@@ -92,7 +92,15 @@ Old saved website exceptions are ignored. Whole-website blocks take priority ove
 
 Select **Study Mode** in the popup alongside Focus Mode and Personal Mode. Open **Website Blocker** in **Study settings** to add or remove websites and choose from suggested blocks. You can also manage the same list in the popup while Study Mode is active. If the earlier Study preset was active, its website list carries over to Study Mode and the previous mode's settings are kept.
 
-YouTube Home shows regular videos from 40 preapproved teaching channels across school subjects, exam prep, science, programming, engineering, and humanities. Use the Home group controls to browse up to 12 channels at a time. Selected lessons are available as a fallback when some channels' latest uploads are unavailable. YouTube search keeps its original results. Study holds playback on supported YouTube video routes while it checks approved videos and teaching channels, saved approvals, or the selected video's title, description, and chapters. If those details are missing from the page, Study can request the selected video's public YouTube page without account credentials. The check has a three-second deadline while the browser is responsive. If details time out, **Try again** is offered once. Blocked and inconclusive videos return to the same tracked search URL, or to YouTube Home when there's no search to return to. Approved Shorts can play in Study. Up to 500 approved video IDs are saved locally. The title and description check can miss real lessons and can be fooled by misleading descriptions.
+Select **Allow online YouTube checks** in the popup or Study settings to enable lesson playback. This is off on first install and when upgrading. Focus Mode and Personal Mode never use this service. No user account, API key or extra app is needed.
+
+YouTube Home suggests regular videos from 40 teaching channels, up to 12 channels per group. Search keeps its original results. Every video and Short opened on a supported route needs its own check, including featured lessons. Earlier local approvals are ignored and removed on update.
+
+FocusUp pauses playback while checking the selected video. It reads the matching player response or page text and can request the matching public YouTube page without credentials. Missing details time out within three seconds in a responsive tab. An active online check gets up to 5.5 seconds from selection. A failed check offers one retry. Entertainment, uncertain results and unavailable checks keep playback paused and return to the previous search or Home. AI can miss legitimate lessons or accept misleading descriptions.
+
+**Privacy.** The extension sends only the cleaned title and available description to FocusUp’s Cloudflare Worker over HTTPS. An empty description is valid. The video ID stays out of the classification request. The service receives ordinary network information such as the source IP for rate limiting. Its shared database stores a hash of the text and policy, a verdict and an expiration time. A hash of public metadata can still be matched to a known video. Results are reused for seven days, or one hour for unclear videos. Disable the checkbox to stop new online checks.
+
+See [Study API operations](study-api/README.md) for deployment, evaluation and limits.
 
 Instagram Study sends browsing routes to the inbox and allows conversations and sign-in. FocusUp blocks recognized Reel links and previews in chats. Coverage depends on the links and player details Instagram exposes. Whole-website blocks still apply first.
 
@@ -107,7 +115,7 @@ The project uses two-space indentation, consistent block braces and the settings
 npm exec --yes --package=prettier@3.6.2 -- prettier --write src popup settings blocked tests manifest.json package.json .prettierrc.json
 ```
 
-Formatting tools are development utilities; the extension itself still has no external runtime dependencies.
+Formatting tools are for development. The extension bundles its own scripts and calls the Study API only when enabled.
 
 Scroll guards were ported from NathanBPaul/ShortBlock main (6719cc9d71c320be8b8573d419c170c74c9d8b8c), adapting storage to FocusUp’s local profile settings and keeping FocusUp wording. `tests/scroll-guard.test.js` verifies input interception, cooldown persistence, direct-route blocking, allowed mode, and DM scrolling. Live authenticated YouTube and Instagram layouts still need manual verification.
 

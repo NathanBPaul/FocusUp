@@ -249,7 +249,7 @@ html.focusup-study-held video {
 }
 
 html.focusup-study-checking::after {
-  content: "Checking this video for Study…";
+  content: "Checking this video for Study Mode…";
   position: fixed;
   bottom: 24px;
   left: 50%;

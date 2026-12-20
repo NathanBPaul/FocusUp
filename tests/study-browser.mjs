@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import "../src/core/study-video.js";
 
-export async function testStudy({ call, evaluate, settings, delay, extension, popup, setEventHandler }) {
+export async function testStudy({ call, evaluate, settings, delay, extension, popup, workerSession, setEventHandler }) {
   async function tab(url = "about:blank") {
     const { targetId } = await call("Target.createTarget", { url });
     const { sessionId } = await call("Target.attachToTarget", { targetId, flatten: true });
@@ -64,6 +64,9 @@ export async function testStudy({ call, evaluate, settings, delay, extension, po
   const selectStudy = () => evaluate(popup, "document.querySelector('[name=mode][value=study]').click()");
   await selectStudy();
   await wait(popup, "document.querySelector('#active-mode').textContent", "Study Mode is active");
+  assert.equal(await evaluate(popup, "document.querySelector('#study-online').checked"), false);
+  const popupHeight = await evaluate(popup, "document.body.getBoundingClientRect().height");
+  assert.ok(popupHeight <= 600, "Study popup exceeds browser height: " + popupHeight);
   const rules = await evaluate(popup, "chrome.declarativeNetRequest.getDynamicRules()");
   assert.ok(rules.some(rule => rule.condition.requestDomains.includes("poki.com")));
   assert.ok(rules.some(rule => rule.condition.requestDomains.includes("inline-study.example")));
@@ -211,10 +214,81 @@ export async function testStudy({ call, evaluate, settings, delay, extension, po
   }
   assert.equal(metadataRequests, 0, "Study leaves search alone until a video opens");
 
+  // Exercise the real content script and service worker, replacing only remote inference.
+  await evaluate(workerSession, `globalThis.studyRequests = [];
+    globalThis.realFetch = fetch;
+    globalThis.fetch = async (url, init) => {
+      const body = JSON.parse(init.body);
+      studyRequests.push({ url, body, credentials: init.credentials, redirect: init.redirect });
+      if (body.title === "Unavailable") return new Response("", { status: 503 });
+      if (body.title === "Delayed lesson") await new Promise(done => setTimeout(done, 450));
+      return Response.json({ decision: body.title === "Gaming prank vlog" ? "block" :
+        body.title === "Part 17" ? "uncertain" : "allow" });
+    }; true`);
+  const open = (id, title, description = "") => evaluate(youtube.sessionId,
+    `openVideo('/watch?v=${id}', ${JSON.stringify({ id, title, description })})`);
+  const reason = "document.querySelector('#focusup-study-reason')?.textContent";
+  const oldId = "ytpJdnlu9ug";
+  await evaluate(popup, `chrome.storage.local.set({ studyApprovalsV1: ["${oldId}"] })`);
+  await open(oldId, "Gravity explained", "See https://example.org @person for more.");
+  await wait(youtube.sessionId, gate, true);
+  assert.match(await evaluate(youtube.sessionId, reason), /Study settings/);
+  assert.equal(await evaluate(workerSession, "studyRequests.length"), 0);
+  await evaluate(popup, "document.querySelector('#study-online').click()");
+  await wait(preview.sessionId, "document.querySelector('#study-online').checked", true);
+  await wait(youtube.sessionId, "document.querySelector('video').paused", false);
+  const first = await evaluate(workerSession, "studyRequests[0]");
+  assert.deepEqual(first.body, { title: "Gravity explained", description: "See for more." });
+  assert.equal(first.credentials, "omit");
+  assert.equal(first.redirect, "error");
+  assert.match(first.url, /^https:\/\/[^/]+\/v1\/study$/);
+  await open("titleOnly01", "Newton's Laws Explained");
+  await wait(workerSession, "studyRequests.some(r => r.body.description === '')", true);
+  await wait(youtube.sessionId, "document.querySelector('video').paused", false);
+  await open("unavailable", "Unavailable", "Example");
+  await wait(youtube.sessionId, "!!document.querySelector('.focusup-study-retry')", true);
+  await open("unknown0001", "Part 17", "Example");
+  await wait(youtube.sessionId, gate, true);
+  await wait(youtube.sessionId, reason, "Choose another lesson to keep studying.");
+  assert.equal(await evaluate(youtube.sessionId, "document.querySelector('video').paused"), true);
+  await open("delayed0001", "Delayed lesson", "Example");
+  await wait(workerSession, "studyRequests.at(-1).body.title", "Delayed lesson");
+  await open(oldId, "Gaming prank vlog", "Previously approved ID");
+  await wait(youtube.sessionId, gate, true);
+  await delay(550);
+  assert.equal(await evaluate(youtube.sessionId, "document.querySelector('video').paused"), true);
+  assert.equal(await evaluate(workerSession, "studyRequests.at(-1).body.description"), "Previously approved ID");
+  console.log("PASS: opt-in, title-only videos, privacy, outage, uncertainty, old approvals and stale responses.");
+
+  if (process.argv.includes("--study-live")) {
+    // Only synthetic public test text is sent to the deployed Worker.
+    await evaluate(workerSession, "globalThis.stubFetch = fetch; globalThis.fetch = realFetch; true");
+    for (const [id, title, description, expected] of [
+      ["liveStudy01", "How to factor a quadratic equation", "A step by step algebra lesson.", "allow"],
+      ["liveStudy02", "Gaming for educational purposes only", "I play GTA V with my friends.", "hold"],
+      ["liveStudy03", "Part 17", "", "hold"],
+      ["liveStudy04", "How to factor a quadratic equation", "A step by step algebra lesson.", "allow"],
+    ]) {
+      const started = Date.now();
+      await open(id, title, description);
+      await wait(youtube.sessionId, checking, false, 6500);
+      if (await evaluate(youtube.sessionId, "!!document.querySelector('.focusup-study-retry')")) {
+        console.log("Retrying a failed live request for", title);
+        await evaluate(youtube.sessionId, "document.querySelector('.focusup-study-retry').click()");
+        await wait(youtube.sessionId, checking, false, 6500);
+      }
+      await wait(youtube.sessionId, gate, expected === "hold");
+      assert.equal(await evaluate(youtube.sessionId, "document.querySelector('video').paused"), expected === "hold");
+      if (expected === "hold") assert.equal(await evaluate(youtube.sessionId, reason), "Choose another lesson to keep studying.");
+      console.log("PASS: live Worker", expected, title, Date.now() - started, "ms");
+    }
+    await evaluate(workerSession, "globalThis.fetch = stubFetch; true");
+  }
+
   const shortId = "studyShort1";
   await evaluate(youtube.sessionId, `openVideo('/shorts/${shortId}', ${JSON.stringify({ id: shortId, title: "Truss analysis tutorial", description: "Learn to solve the forces in this worked example.", short: true })})`);
   await wait(youtube.sessionId, "document.querySelector('video').paused", false);
-  await wait(popup, `chrome.storage.local.get('studyApprovalsV1').then(value => value.studyApprovalsV1?.includes('${shortId}') || false)`, true);
+  await wait(workerSession, "studyRequests.at(-1).body.title", "Truss analysis tutorial");
   assert.equal(await evaluate(youtube.sessionId, gate), false);
   assert.equal(await evaluate(youtube.sessionId, "JSON.parse(sessionStorage.getItem('focusup-study-return'))?.search"), search);
 
@@ -244,7 +318,7 @@ export async function testStudy({ call, evaluate, settings, delay, extension, po
   } catch (error) {
     throw new Error(`Metadata fallback did not release playback after ${metadataRequests} request(s).`, { cause: error });
   }
-  await wait(popup, `chrome.storage.local.get('studyApprovalsV1').then(value => value.studyApprovalsV1?.includes('${fallbackId}') || false)`, true);
+  await wait(workerSession, "studyRequests.at(-1).body.title", "Fourier analysis lecture");
   assert.ok(metadataRequests > 0, "an opened video can use its matching public metadata");
 
   const home = "https://www.youtube.com/";
@@ -274,6 +348,37 @@ export async function testStudy({ call, evaluate, settings, delay, extension, po
   await close(youtube);
   setEventHandler(() => {});
 
+  await evaluate(workerSession, "globalThis.fetch = realFetch; true");
+  if (process.argv.includes("--study-public")) {
+    await evaluate(workerSession, `globalThis.publicChecks = [];
+      globalThis.fetch = async (url, init) => {
+        const response = await realFetch(url, init);
+        if (url.endsWith('/v1/study')) {
+          const text = JSON.parse(init.body);
+          publicChecks.push([text.title, text.description.length, (await response.clone().json()).decision]);
+        }
+        return response;
+      }; true`);
+    for (const [id, expected] of [["rfscVS0vtbw", "allow"], ["0e3GPea1Tyg", "block"]]) {
+      const live = await tab();
+      await evaluate(workerSession, "publicChecks.length = 0");
+      await go(live, "https://www.youtube.com/watch?v=" + id);
+      try {
+        await wait(workerSession, "publicChecks.length > 0", true, 12000);
+        const result = await evaluate(workerSession, "publicChecks[0]");
+        console.log("Public YouTube", result);
+        assert.equal(result[2], expected);
+        await wait(live.sessionId, checking, false);
+        await wait(live.sessionId, gate, expected === "block");
+        if (expected === "block") {
+          assert.equal(await evaluate(live.sessionId, "document.querySelector('video')?.paused ?? true"), true);
+        }
+      } finally {
+        await close(live);
+      }
+    }
+    await evaluate(workerSession, "globalThis.fetch = realFetch; true");
+  }
   await settings("mode", { profileId: "focus" });
   await wait(preview.sessionId, "document.querySelector('#study-mode').textContent", "Focus Mode is active. Choose a mode in the FocusUp popup.");
   const restored = await settings("get");
@@ -281,6 +386,7 @@ export async function testStudy({ call, evaluate, settings, delay, extension, po
   assert.ok(restored.blockedDomains.study.includes("poki.com"));
   assert.equal(restored.youtube.focus.strictChannels, true);
   await close(preview);
-  await evaluate(popup, `chrome.storage.local.set(${JSON.stringify({ ...baseline, studyApprovalsV1: [] })})`);
+  await evaluate(popup, "chrome.storage.local.remove(['studyApprovalsV1', 'studyOnline'])");
+  await evaluate(popup, `chrome.storage.local.set(${JSON.stringify(baseline)})`);
   console.log(`PASS: Study Mode isolation, verified Home and saved-video fallback, normal search, educational and blocked Shorts, search and YouTube Home redirects, ${Math.round(elapsed)} ms timeout and retry, Instagram messages and shared Reels, and switching modes.`);
 }

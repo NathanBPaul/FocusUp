@@ -21,7 +21,7 @@
     loaded = false,
     queued = false;
   let study = false;
-  let studyApprovals;
+  let studyOnline = false;
   let route = "",
     ready = false,
     loadSequence = 0;
@@ -239,12 +239,7 @@
     document.documentElement.classList.toggle("focusup-shorts", config.shorts !== "allow" && !studySearch);
     syncAutoplay();
     shortsGuard.apply(study ? "allow" : config.shorts, mode);
-    studyGate?.setSettings(study, mode, {
-      allowVideos: rules.allowVideos,
-      blockedChannels: rules.blockedChannels,
-      pendingChannels: !!resolver?.pending(config),
-    }, config, studyApprovals);
-    studyApprovals = undefined;
+    studyGate?.setSettings(study, mode, studyOnline);
     if (study && (studySearch || globalThis.FocusUpStudyVideo.videoRoute(location.pathname))) {
       gate("");
       return;
@@ -282,7 +277,7 @@
       const stored = await chrome.storage.local.get([
         "activeProfileId",
         "youtube",
-        "studyApprovalsV1",
+        "studyOnline",
       ]);
       if (sequence !== loadSequence) {
         return;
@@ -290,8 +285,8 @@
       const nextMode = ["focus", "study"].includes(stored.activeProfileId) ? stored.activeProfileId : "personal";
       mode = nextMode;
       study = mode === "study";
+      studyOnline = stored.studyOnline === true;
       config = study ? api.defaults() : api.readStored(stored.youtube?.[mode]);
-      studyApprovals = stored.studyApprovalsV1;
       if (study) {
         Object.assign(config, { shorts: "block", hideRelated: true, hideComments: true });
       }
@@ -327,7 +322,7 @@
   chrome.storage.onChanged.addListener((changes, area) => {
     if (
       area === "local" &&
-      (changes.activeProfileId || changes.youtube)
+      (changes.activeProfileId || changes.youtube || changes.studyOnline)
     ) {
       load();
     }

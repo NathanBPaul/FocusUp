@@ -1,6 +1,6 @@
 (() => {
   const videoPattern = /^[A-Za-z0-9_-]{11}$/;
-  const channelPattern = /^UC[A-Za-z0-9_-]{22}$/;
+  // Suggestions for Study Home only. No channel or video earns playback access here.
   const channels = new Set([
     "UCEBb1b_L6zDS3xTUrIALZOw", // MIT OpenCourseWare
     "UC4a-Gbdw7vOaccHmFo40b9g", // Khan Academy
@@ -43,12 +43,6 @@
     "UC_bOoi0e3L3SJ1xx5TZWHPw", // Heimler’s History
     "UC1t6kKXoBvjdr8m9KJ2Fx7A", // Gresham College
   ]);
-  // Exact lesson IDs from the MIT 6.0001 course, Khan calculus and NPTEL truss analysis.
-  // A pasted playlist parameter does not establish membership in a course.
-  const lessons = new Set([
-    "ytpJdnlu9ug", "nykOeWgQcHM", "0jljZRnHwOI", "SE4P7IVCunE", "MjbuarJ7SE0",
-    "RvRKT-jXvko", "WPSeyjX1-4s", "9H6muyZjms0", "EKvHQc3QEow", "xuAiQOzIkWY", "9souyxVuFYY",
-  ]);
   const featured = [
     {
       channel: "UCEBb1b_L6zDS3xTUrIALZOw", name: "MIT OpenCourseWare",
@@ -69,12 +63,6 @@
       videos: [{ id: "9souyxVuFYY", title: "Analysis of the truss system" }],
     },
   ];
-  const distracting = /\b(?:vlog|reaction|prank|memes?|gameplay|walkthrough gameplay|playthrough|fortnite|roblox|trailer|music video|dance cover|official song|study with me|study motivation|study routine|day in (?:my|the) life|lofi|lo-fi|unboxing|giveaway|highlights|shorts compilation)\b/i;
-  const instruction = /\b(?:lesson|lecture|tutorial|course|worked example|step.by.step|explained|explain|how to (?:solve|calculate|derive|learn|write|use)|introduction to|derivation|proof|practice problems?|problem solving|revision|class (?:[1-9]|1[0-2])|jee|neet|ncert|cbse|igcse|gcse)\b|गणित|विज्ञान|व्याख्या|कक्षा/u;
-  const subject = /\b(?:algebra|calculus|trigonometry|geometry|derivative|differentiation|differential|integral|equation|fraction|math(?:ematics)?|statistics|probability|physics|chemistry|biology|science|economics|history|grammar|geography|programming|python|javascript|java|coding|algorithm|database|recursion|engineering|mechanics|statics|truss|electrostatics|circuit|thermodynamics|accounting|photosynthesis|genetics|literature|language|neuroscience|topology|fourier|eigenvalue|vector|matrices)\b|गणित|भौतिकी|रसायन|जीवविज्ञान|इतिहास|व्याकरण/u;
-  const teachingDetail = /\b(?:learn|solve|derive|calculate|explain|demonstrate|exercise|example|worksheet|chapter|lesson|lecture|syllabus|students|exam|classroom|understand|proof|formula|revision)\b|उदाहरण|अध्याय|परीक्षा|समझ/u;
-  const lessonDescription = /\b(?:in this (?:lesson|lecture|tutorial|worked example)|this (?:lesson|lecture|tutorial) (?:covers|explains|demonstrates)|we (?:derive|calculate|solve))\b/;
-
   function videoId(url) {
     const path = url.pathname;
     const watchIds = path === "/watch" ? url.searchParams.getAll("v") : [];
@@ -96,17 +84,6 @@
     }
   }
 
-  function classify({ title = "", description = "", chapters = 0, channelId = "" }, id) {
-    if (lessons.has(id)) return "allow";
-    const heading = title.normalize("NFKC").toLowerCase().slice(0, 250);
-    if (distracting.test(heading)) return "block";
-    if (channels.has(channelId)) return "allow";
-    const details = description.normalize("NFKC").toLowerCase().slice(0, 3500);
-    if ((instruction.test(heading) || lessonDescription.test(details)) && subject.test(`${heading} ${details}`) &&
-      (teachingDetail.test(details) || chapters >= 2)) return "allow";
-    return "unknown";
-  }
-
   function readPlayerResponse(source, id) {
     const header = /\bytInitialPlayerResponse\s*=\s*(?=\{)/g;
     for (const match of source.matchAll(header)) {
@@ -126,14 +103,7 @@
             const details = player.videoDetails;
             if (details?.videoId !== id || typeof details.title !== "string") break;
             const description = typeof details.shortDescription === "string" ? details.shortDescription : "";
-            return {
-              title: details.title,
-              description,
-              chapters: chapterCount(description),
-              channelId: channelPattern.test(details.channelId || "") ? details.channelId : "",
-              owner: player.microformat?.playerMicroformatRenderer?.ownerProfileUrl,
-              complete: true,
-            };
+            return { title: details.title, description };
           } catch { break; }
         }
       }
@@ -141,14 +111,9 @@
     return null;
   }
 
-  function chapterCount(description) {
-    return (description.match(/^\s*(?:\d{1,2}:)?\d{1,2}:\d{2}\s+\S/gm) || []).length;
-  }
-
   globalThis.FocusUpStudyVideo = Object.freeze({
-    videoId, videoRoute, searchDestination, classify, readPlayerResponse, chapterCount,
+    videoId, videoRoute, searchDestination, readPlayerResponse,
     isVideoId: id => typeof id === "string" && videoPattern.test(id),
-    isPreapprovedVideo: id => lessons.has(id),
     approvedChannels: Object.freeze([...channels]),
     featured: channel => featured.find(group => group.channel === channel),
   });

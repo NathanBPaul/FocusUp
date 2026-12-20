@@ -2,14 +2,13 @@
   const policy = globalThis.FocusUpStudyVideo;
   const screenId = "focusup-study-gate";
   const searchKey = "focusup-study-return";
-  const checkMs = 2900; // Leave time for the browser to render the result within three seconds.
+  const checkMs = 2900; // Missing page details should fail within three seconds.
+  const onlineMs = 5500; // Allow extra time for a cold connection, bounded from the original selection.
 
   function create() {
     let enabled;
     let mode;
-    let rules;
-    let settingsRevision;
-    let allowed = new Set();
+    let online;
     let current;
     let previousUrl = "";
     let searchReturn = policy.searchDestination(location.href, location.origin);
@@ -18,7 +17,7 @@
     let selection;
     const pausedByStudy = new Map();
     const readScripts = new WeakSet();
-    const pageMetadata = new Map();
+    let metadataTimer;
     const lastRendererText = new WeakMap();
 
     function documentMetadata(id, isShort) {
@@ -29,22 +28,22 @@
         readScripts.add(script);
         if (!script.textContent.includes("ytInitialPlayerResponse")) continue;
         const fields = policy.readPlayerResponse(script.textContent, id);
-        if (fields) pageMetadata.set(id, fields);
+        if (fields) current.embedded = fields;
       }
-      const embedded = pageMetadata.get(id);
+      if (current.embedded) return current.embedded;
       const container = document.querySelector(isShort
         ? 'ytd-reel-video-renderer[is-active], ytm-reel-video-renderer[is-active]'
         : 'ytd-watch-flexy, ytm-watch');
       const matches = container?.getAttribute("video-id") === id;
-      const owner = matches ? container.querySelector('#owner a[href], ytm-slim-owner-renderer a[href], #channel-info a[href], a.reel-player-header-channel-link')?.href : "";
-      if (embedded) return { ...embedded, owner: embedded.owner || owner };
       if (!matches) return null;
       const title = container.querySelector('#title h1, h1, h2, #video-title')?.textContent.trim() || "";
-      const description = container.querySelector('#description-inline-expander, #description, ytm-expandable-video-description-renderer')?.textContent.trim() || "";
+      const descriptionNode = container.querySelector('#description-inline-expander #attributed-snippet-text, #description-inline-expander #expanded, ytm-expandable-video-description-renderer')
+        || container.querySelector('#description-inline-expander, #description');
+      const description = descriptionNode?.textContent.trim() || "";
       const before = lastRendererText.get(container);
       if (before && before.id !== id && (title === before.title || (description && description === before.description))) return null;
       if (title) lastRendererText.set(container, { id, title, description });
-      return title ? { title, description, owner, chapters: policy.chapterCount(description), complete: !!description } : null;
+      return title ? { title, description } : null;
     }
 
     function updateClasses() {
@@ -55,6 +54,7 @@
 
     function clearCheck() {
       clearTimeout(timer);
+      clearTimeout(metadataTimer);
       timer = undefined;
       current?.request?.abort();
       globalThis.FocusUpBlockScreen.remove(screenId);
@@ -79,12 +79,6 @@
       pausedByStudy.clear();
     }
 
-    function remember(id) {
-      if (allowed.has(id)) return;
-      allowed.add(id);
-      chrome.runtime.sendMessage({ type: "focusup-study-remember", videoId: id }).catch(() => {});
-    }
-
     function destinationFor(url, id) {
       let search = selection?.id === id ? selection.search : searchReturn || policy.searchDestination(previousUrl || document.referrer, url.origin);
       try {
@@ -104,6 +98,7 @@
       checkStarted = undefined;
       current = { id, path: url.pathname, search, retried, status: "checking", started, deadline: started + checkMs };
       timer = setTimeout(refresh, Math.max(0, current.deadline - performance.now()));
+      metadataTimer = setTimeout(refresh, 375);
     }
 
     function requestPublicDetails(url, check) {
@@ -118,8 +113,7 @@
           if (current !== check || check.status !== "checking" || performance.now() >= check.deadline) return;
           const metadata = policy.readPlayerResponse(html.slice(0, 2_000_000), check.id);
           if (metadata) {
-            pageMetadata.set(check.id, metadata);
-            if (pageMetadata.size > 20) pageMetadata.delete(pageMetadata.keys().next().value);
+            check.embedded = metadata;
             refresh();
           }
         }).catch(() => {});
@@ -133,9 +127,13 @@
       const overlay = FocusUpBlockScreen.show({
         id: screenId,
         kicker: "YOUTUBE / STUDY",
-        heading: status === "unknown" ? "Couldn’t check this video" : "This video is blocked in Study",
-        message: retry ? "The video details took too long to load. You can try once more."
-          : status === "unknown" ? "FocusUp couldn’t confirm that this video fits Study." : "Choose another lesson to keep studying.",
+        heading: status === "block" ? "This video is blocked in Study Mode"
+          : status === "consent" ? "Turn on video checks"
+          : status === "uncertain" ? "We couldn’t confirm this is a lesson" : "Video checks are unavailable",
+        message: status === "consent" ? "Open Study settings in FocusUp to allow online checks."
+          : status === "unconfigured" ? "Online checks aren’t connected in this version of FocusUp."
+          : status === "unavailable" ? (retry ? "Check your connection and try again." : "Please try again later.")
+          : "Choose another lesson to keep studying.",
         mode,
         messageId: "focusup-study-reason",
         onFinish: () => {
@@ -188,30 +186,41 @@
       if (current.status !== "checking") return;
       updateClasses();
 
-      const timedOut = performance.now() >= current.deadline;
-      const known = allowed.has(id) || policy.isPreapprovedVideo(id);
-      const needsOwner = rules.blockedChannels.length > 0;
-      const metadata = (!known || needsOwner) && !timedOut ? documentMetadata(id, url.pathname.startsWith("/shorts")) : null;
-      const owner = metadata?.owner ? globalThis.FocusUpYouTubeCreators?.identity(metadata.owner) : "";
-      const ownerKnown = !!(metadata?.channelId || owner);
-      const ownerChecked = ownerKnown && !rules.pendingChannels;
-      const denied = [metadata?.channelId, owner].some(identity => identity && rules.blockedChannels.includes(identity));
-      const resolved = !rules.allowVideos || denied ? "block"
-        : needsOwner && !ownerChecked ? "unknown"
-        : known ? "allow" : metadata ? policy.classify(metadata, id) : "unknown";
-      if (resolved === "allow" && performance.now() < current.deadline) {
-        current.status = "allow";
-        clearCheck();
-        updateClasses();
-        remember(id);
-        resume(url);
-      } else if (resolved === "block") {
-        showBlock("block", false);
-      } else if (performance.now() >= current.deadline || (metadata?.complete && (!needsOwner || ownerChecked))) {
-        showBlock("unknown", !current.retried && (!metadata?.complete || (needsOwner && !ownerChecked)));
-      } else {
-        requestPublicDetails(url, current);
+      const check = current;
+      if (!online) return showBlock("consent", false);
+      if (performance.now() >= check.deadline) return showBlock("unavailable", !check.retried);
+      if (check.pending) return;
+      const metadata = documentMetadata(id, url.pathname.startsWith("/shorts"));
+      if (!metadata || (!metadata.description && !check.embedded && performance.now() - check.started < 750)) {
+        requestPublicDetails(url, check);
+        return;
       }
+      check.pending = true;
+      check.deadline = check.started + onlineMs;
+      clearTimeout(timer);
+      timer = setTimeout(refresh, Math.max(0, check.deadline - performance.now()));
+      chrome.runtime.sendMessage({
+        type: "focusup-study-check", videoId: id, title: metadata.title, description: metadata.description,
+      }).catch(() => null).then(response => {
+        if (current !== check || check.status !== "checking" || !enabled) return;
+        if (policy.videoId(new URL(location.href)) !== id || performance.now() >= check.deadline) return refresh();
+        const latest = documentMetadata(id, url.pathname.startsWith("/shorts"));
+        if (!latest || latest.title !== metadata.title || latest.description !== metadata.description) {
+          check.pending = false;
+          return refresh();
+        }
+        const decision = response?.decision;
+        if (decision === "allow") {
+          check.status = "allow";
+          clearCheck();
+          updateClasses();
+          resume(url);
+        } else if (["block", "uncertain", "consent", "unconfigured"].includes(decision)) {
+          showBlock(decision, false);
+        } else {
+          showBlock("unavailable", !check.retried);
+        }
+      });
     }
 
     document.addEventListener("play", event => {
@@ -246,16 +255,14 @@
     window.navigation?.addEventListener("currententrychange", refresh);
 
     return {
-      setSettings(nextEnabled, nextMode, nextRules, revision, cached) {
-        if (enabled !== nextEnabled || mode !== nextMode || settingsRevision !== revision) {
+      setSettings(nextEnabled, nextMode, nextOnline) {
+        if (enabled !== nextEnabled || mode !== nextMode || online !== nextOnline) {
           clearCheck();
           current = undefined;
         }
         enabled = nextEnabled;
         mode = nextMode;
-        settingsRevision = revision;
-        rules = nextRules;
-        for (const id of Array.isArray(cached) ? cached : []) if (policy.isVideoId(id)) allowed.add(id);
+        online = nextOnline;
         refresh();
       },
       refresh,
